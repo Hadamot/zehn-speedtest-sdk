@@ -5,7 +5,6 @@ import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
-import io.ktor.network.tls.TLSConfigBuilder
 import io.ktor.network.tls.tls
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.ByteWriteChannel
@@ -25,7 +24,9 @@ internal class SocketConnector(private val selector: SelectorManager = SelectorM
         }
         val socket = if (endpoint.transport == Transport.TLS) {
             try {
-                plain.tls(selector.coroutineContext) { acceptAnyCertificate() }
+                // The platform's trusted CAs and the host name: an app that accepts any certificate is
+                // rejected by Google Play (unsafe X509TrustManager), and the servers have public certificates.
+                plain.tls(selector.coroutineContext) { serverName = endpoint.host }
             } catch (error: Throwable) {
                 plain.close()
                 throw error
@@ -38,8 +39,6 @@ internal class SocketConnector(private val selector: SelectorManager = SelectorM
 
     override fun close() = selector.close()
 }
-
-internal expect fun TLSConfigBuilder.acceptAnyCertificate()
 
 private class SocketConnection(
     private val plain: Socket,
