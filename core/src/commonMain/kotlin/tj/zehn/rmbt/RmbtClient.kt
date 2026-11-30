@@ -98,6 +98,7 @@ class RmbtClient internal constructor(
     private suspend fun execute(onEvent: (RmbtEvent) -> Unit): RmbtResult {
         val clientUuid = config.clientUuid ?: control.register(null)
         val ticket = control.requestTest(clientUuid, config.threads, config.tag, nowMillis()).parsed()
+        if (ticket.serverName.isNotBlank()) onEvent(RmbtEvent.Server(ticket.serverName))
         if (ticket.waitSec > 0) delay(ticket.waitSec * 1_000L)
         val measurement = MeasurementRunner(connector, clock, onEvent).run(TestPlan.params(config, ticket))
         onEvent(RmbtEvent.Phase(TestPhase.SUBMIT))

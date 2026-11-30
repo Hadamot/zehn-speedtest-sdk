@@ -62,6 +62,16 @@ class RmbtClientTest {
     }
 
     @Test
+    fun reportsTheServerBeforeTheMeasurement() = runTest {
+        val events = client().start().toList()
+
+        val server = events.indexOf(RmbtEvent.Server("Local"))
+        assertTrue(server >= 0)
+        assertTrue(server < events.indexOf(RmbtEvent.Phase(TestPhase.INIT)))
+        assertEquals(1, events.count { it is RmbtEvent.Server })
+    }
+
+    @Test
     fun startEmitsPhasesAndEndsWithFinished() = runTest {
         val events = client().start().toList()
 
