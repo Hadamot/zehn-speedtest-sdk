@@ -1,19 +1,16 @@
 package tj.zehn.rmbt.ui.screen
 
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -33,9 +30,8 @@ import tj.zehn.rmbt.ui.model.NetworkKind
 import tj.zehn.rmbt.ui.model.TestRecord
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class MeasurementViewModelTest {
+class MeasurementControllerTest {
 
-    private val dispatcher = StandardTestDispatcher()
     private val events = Channel<RmbtEvent>(Channel.UNLIMITED)
     private val store = FakeStore(clientUuid = "client-1")
     private val wifi = NetworkState(connected = true, kind = NetworkKind.WIFI, name = "Home", signalLevel = 3)
@@ -43,19 +39,17 @@ class MeasurementViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         RmbtUi.configure(RmbtUiConfig(controlUrl = "https://control.example", apiKey = "key", tag = "probe"))
     }
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         RmbtUi.configure(RmbtUiConfig())
     }
 
     @Test
     fun `starts the test with the host settings, the stored client and the network`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
 
         val config = startedWith!!
@@ -64,42 +58,102 @@ class MeasurementViewModelTest {
         assertEquals("probe", config.tag)
         assertEquals("client-1", config.clientUuid)
         assertEquals(99, config.networkType)
-        viewModel.cancel()
+        controller.cancel()
     }
 
     @Test
-    fun `connecting gets a progress by time that stops short of the end`() = runTest {
-        val viewModel = newViewModel()
+    fun `connecting moves toward the next step by time and never reaches it`() = runTest {
+        val controller = newController()
         runCurrent()
-        assertEquals(MeasurementState.INIT, viewModel.uiState.value.state)
-        assertEquals(wifi, viewModel.uiState.value.network)
+        assertEquals(MeasurementState.INIT, controller.uiState.value.state)
+        assertEquals(wifi, controller.uiState.value.network)
+        assertEquals(0, controller.uiState.value.progress)
 
-        advanceTimeBy(1_500)
+        advanceTimeBy(1_000)
         runCurrent()
-        assertEquals(50, viewModel.uiState.value.progress)
+        assertEquals(18, controller.uiState.value.progress) // 30 * (1 - 1/e)
 
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(29, controller.uiState.value.progress)
+        controller.cancel()
+    }
+
+    @Test
+    fun `each step of connecting the core reaches raises the progress`() = runTest {
+        val controller = newController()
+        runCurrent()
+
+        send(RmbtEvent.Phase(TestPhase.INIT))
+        assertEquals(30, controller.uiState.value.progress)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(49, controller.uiState.value.progress)
+
+        send(RmbtEvent.Phase(TestPhase.DOWN_PRETEST))
+        assertEquals(50, controller.uiState.value.progress)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(99, controller.uiState.value.progress)
+        assertEquals(MeasurementState.INIT, controller.uiState.value.state)
+        controller.cancel()
+    }
+
+    @Test
+    fun `the server is shown once the core reports it`() = runTest {
+        val controller = newController()
+        runCurrent()
+        assertNull(controller.uiState.value.serverName)
+
+        send(RmbtEvent.Server("Tojiktelecom (Dushanbe)"))
+
+        assertEquals("Tojiktelecom (Dushanbe)", controller.uiState.value.serverName)
+        controller.cancel()
+    }
+
+    @Test
+    fun `each ping moves the progress and shows the median so far`() = runTest {
+        val controller = newController()
+        runCurrent()
+        send(RmbtEvent.Phase(TestPhase.PING))
+        assertEquals(0, controller.uiState.value.progress)
+
+        send(RmbtEvent.Ping(fraction = 0.25, medianMs = 12.5))
+        assertEquals(25, controller.uiState.value.progress)
+        assertEquals(12_500_000L, controller.uiState.value.pingNanos)
+
+        // No progress by time any more: only the pings move it.
         advanceTimeBy(10_000)
         runCurrent()
-        assertEquals(95, viewModel.uiState.value.progress)
-        viewModel.cancel()
+        assertEquals(25, controller.uiState.value.progress)
+
+        send(RmbtEvent.Ping(fraction = 1.0, medianMs = 11.0))
+        assertEquals(100, controller.uiState.value.progress)
+        assertEquals(11_000_000L, controller.uiState.value.pingNanos)
+
+        // The ping stays during the download.
+        send(RmbtEvent.Phase(TestPhase.DOWNLOAD))
+        assertEquals(11_000_000L, controller.uiState.value.pingNanos)
+        assertEquals(0, controller.uiState.value.progress)
+        controller.cancel()
     }
 
     @Test
     fun `each new step starts from zero`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
         advanceTimeBy(2_000)
 
         send(RmbtEvent.Phase(TestPhase.PING))
 
-        assertEquals(MeasurementState.PING, viewModel.uiState.value.state)
-        assertEquals(0, viewModel.uiState.value.progress)
-        viewModel.cancel()
+        assertEquals(MeasurementState.PING, controller.uiState.value.state)
+        assertEquals(0, controller.uiState.value.progress)
+        controller.cancel()
     }
 
     @Test
     fun `download progress moves the curve and the chart, a stale step is ignored`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
         send(RmbtEvent.Phase(TestPhase.DOWNLOAD))
 
@@ -107,40 +161,40 @@ class MeasurementViewModelTest {
         send(RmbtEvent.Progress(TestPhase.DOWNLOAD, fraction = 0.5, mbps = 50.0))
         send(RmbtEvent.Progress(TestPhase.UPLOAD, fraction = 0.9, mbps = 1.0))
 
-        val state = viewModel.uiState.value
+        val state = controller.uiState.value
         assertEquals(MeasurementState.DOWNLOAD, state.state)
         assertEquals(50, state.progress)
         assertEquals(50_000_000L, state.liveSpeedBps)
         assertEquals(listOf(25 to 40_000_000L, 50 to 50_000_000L), state.chart.map { it.progress to it.value })
-        viewModel.cancel()
+        controller.cancel()
     }
 
     @Test
     fun `the last download speed stays as the download result during the upload`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
         send(RmbtEvent.Phase(TestPhase.DOWNLOAD))
         send(RmbtEvent.Progress(TestPhase.DOWNLOAD, fraction = 1.0, mbps = 48.0))
 
         send(RmbtEvent.Phase(TestPhase.UP_PRETEST))
 
-        val state = viewModel.uiState.value
+        val state = controller.uiState.value
         assertEquals(MeasurementState.UPLOAD, state.state)
         assertEquals(48_000_000L, state.downloadBps)
         assertEquals(0L, state.liveSpeedBps)
         assertTrue(state.chart.isEmpty())
-        viewModel.cancel()
+        controller.cancel()
     }
 
     @Test
     fun `a finished test is stored and opens the result`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
 
         send(RmbtEvent.Finished(RESULT))
 
-        assertEquals(MeasurementOutcome.Finished("test-1"), viewModel.outcome.value)
-        val state = viewModel.uiState.value
+        assertEquals(MeasurementOutcome.Finished("test-1"), controller.outcome.value)
+        val state = controller.uiState.value
         assertEquals(MeasurementState.FINISH, state.state)
         assertEquals(100, state.progress)
         assertEquals(45_200_000L, state.downloadBps)
@@ -164,7 +218,7 @@ class MeasurementViewModelTest {
     @Test
     fun `the location found during the test is stored with it`() = runTest {
         val point = GeoPoint(latitude = 38.5598, longitude = 68.787, accuracyMeters = 12f)
-        newViewModel(locate = { point })
+        newController(locate = { point })
         runCurrent()
 
         send(RmbtEvent.Finished(RESULT))
@@ -174,7 +228,7 @@ class MeasurementViewModelTest {
 
     @Test
     fun `a location that never comes holds the result back only briefly`() = runTest {
-        val viewModel = newViewModel(locate = { awaitCancellation() })
+        val controller = newController(locate = { awaitCancellation() })
         runCurrent()
 
         send(RmbtEvent.Finished(RESULT))
@@ -184,72 +238,103 @@ class MeasurementViewModelTest {
         runCurrent()
 
         assertNull(store.records.single().location)
-        assertEquals(MeasurementOutcome.Finished("test-1"), viewModel.outcome.value)
+        assertEquals(MeasurementOutcome.Finished("test-1"), controller.outcome.value)
     }
 
     @Test
     fun `a failing location lookup stores the test without a point`() = runTest {
-        val viewModel = newViewModel(locate = { error("no play services") })
+        val controller = newController(locate = { error("no play services") })
         runCurrent()
 
         send(RmbtEvent.Finished(RESULT))
 
         assertNull(store.records.single().location)
-        assertEquals(MeasurementOutcome.Finished("test-1"), viewModel.outcome.value)
+        assertEquals(MeasurementOutcome.Finished("test-1"), controller.outcome.value)
     }
 
     @Test
     fun `a failed test reports the error and stores nothing`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
         val error = IllegalStateException("control server unreachable")
 
         send(RmbtEvent.Failed(error))
 
-        assertEquals(MeasurementState.ERROR, viewModel.uiState.value.state)
-        assertSame(error, (viewModel.outcome.value as MeasurementOutcome.Failed).error)
+        assertEquals(MeasurementState.ERROR, controller.uiState.value.state)
+        assertSame(error, (controller.outcome.value as MeasurementOutcome.Failed).error)
         assertTrue(store.records.isEmpty())
         assertEquals("client-1", store.clientUuid)
     }
 
     @Test
-    fun `cancel stops the test and ignores later events`() = runTest {
-        val viewModel = newViewModel()
+    fun `runs until it has an outcome`() = runTest {
+        val controller = newController()
         runCurrent()
+        assertTrue(controller.isRunning)
+        assertNull(controller.outcome.value)
 
-        viewModel.cancel()
         send(RmbtEvent.Finished(RESULT))
 
-        assertEquals(MeasurementState.ABORTED, viewModel.uiState.value.state)
-        assertNull(viewModel.outcome.value)
+        assertFalse(controller.isRunning)
+    }
+
+    @Test
+    fun `cancel stops the test and ignores later events`() = runTest {
+        val controller = newController()
+        runCurrent()
+
+        controller.cancel()
+        send(RmbtEvent.Finished(RESULT))
+
+        assertEquals(MeasurementState.ABORTED, controller.uiState.value.state)
+        assertEquals(MeasurementOutcome.Cancelled, controller.outcome.value)
+        assertFalse(controller.isRunning)
+        assertTrue(store.records.isEmpty())
+    }
+
+    @Test
+    fun `cancel while the location is awaited stores nothing`() = runTest {
+        val controller = newController(locate = { awaitCancellation() })
+        runCurrent()
+        send(RmbtEvent.Finished(RESULT))
+
+        // E.g. "Cancel" in the notification just as the test ended.
+        controller.cancel()
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(MeasurementOutcome.Cancelled, controller.outcome.value)
         assertTrue(store.records.isEmpty())
     }
 
     @Test
     fun `cancel after the test finished keeps the result`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
         send(RmbtEvent.Finished(RESULT))
 
         // E.g. the cancel dialog confirmed just after the result arrived.
-        viewModel.cancel()
+        controller.cancel()
 
-        assertEquals(MeasurementState.FINISH, viewModel.uiState.value.state)
-        assertEquals(MeasurementOutcome.Finished("test-1"), viewModel.outcome.value)
+        assertEquals(MeasurementState.FINISH, controller.uiState.value.state)
+        assertEquals(MeasurementOutcome.Finished("test-1"), controller.outcome.value)
     }
 
     @Test
     fun `cancel after the test failed keeps the error`() = runTest {
-        val viewModel = newViewModel()
+        val controller = newController()
         runCurrent()
         send(RmbtEvent.Failed(IllegalStateException("down")))
 
-        viewModel.cancel()
+        controller.cancel()
 
-        assertEquals(MeasurementState.ERROR, viewModel.uiState.value.state)
+        assertEquals(MeasurementState.ERROR, controller.uiState.value.state)
+        assertTrue(controller.outcome.value is MeasurementOutcome.Failed)
     }
 
-    private fun TestScope.newViewModel(locate: suspend () -> GeoPoint? = { null }) = MeasurementViewModel(
+    private fun TestScope.newController(locate: suspend () -> GeoPoint? = { null }) = MeasurementController(
+        // Cancelled when the test ends, as the session's scope is when the outcome has been shown.
+        scope = backgroundScope,
         store = store,
         startNetwork = wifi,
         startTest = { config ->

@@ -26,6 +26,8 @@ internal data class TestRecord(
     val signalLevel: Int?,
     /** Where the device was when the test started; null without the location permission or a fix. */
     val location: GeoPoint? = null,
+    /** Mobile generation, e.g. "4G", when known; null for other networks and older records. */
+    val technology: String? = null,
 ) {
     val downloadClass: Classification get() = Classification.ofDownload(downloadMbps)
     val uploadClass: Classification get() = Classification.ofUpload(uploadMbps)

@@ -12,6 +12,7 @@ internal fun testRecord(
     signalLevel: Int? = 3,
     openTestUuid: String? = "open-1",
     location: GeoPoint? = null,
+    technology: String? = null,
 ) = TestRecord(
     testUuid = testUuid,
     openTestUuid = openTestUuid,
@@ -25,4 +26,5 @@ internal fun testRecord(
     networkName = networkName,
     signalLevel = signalLevel,
     location = location,
+    technology = technology,
 )

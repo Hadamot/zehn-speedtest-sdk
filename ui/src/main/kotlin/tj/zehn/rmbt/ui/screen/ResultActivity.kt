@@ -94,10 +94,10 @@ internal class ResultActivity : RmbtActivity() {
     private fun show(record: TestRecord) = with(binding) {
         testTime.setResultTime(record.timeMillis, record.timezone)
 
-        networkTypeText.text = networkKindLabel(record.network)
+        networkTypeText.text = networkKindLabel(record.network, record.technology)
         networkNameText.text = record.networkName
         networkNameText.visibility = if (record.networkName.isNullOrEmpty()) View.GONE else View.VISIBLE
-        networkTypeIcon.setHistorySignalIcon(record.network, record.signalLevel)
+        networkTypeIcon.setHistorySignalIcon(record.network, record.signalLevel, record.technology)
 
         showVerdict(
             ResultExplanations.overall(record.downloadClass, record.uploadClass, record.pingClass),
@@ -114,7 +114,7 @@ internal class ResultActivity : RmbtActivity() {
         textUploadHint.setResultHint(record.uploadClass, null)
         textPingHint.setResultHint(record.pingClass, getString(R.string.rmbt_result_hint_ping))
 
-        textConnection.text = networkKindLabel(record.network)
+        textConnection.text = networkKindLabel(record.network, record.technology)
         textServer.text = record.serverName
         showLocation(record.location)
     }
@@ -216,7 +216,7 @@ internal class ResultActivity : RmbtActivity() {
         val zone = TimeZone.getTimeZone(record.timezone)
         val time = SimpleDateFormat("dd.MM.yy, HH:mm", Locale.US).apply { timeZone = zone }.format(Date(record.timeMillis))
         val verdict = ResultExplanations.overall(record.downloadClass, record.uploadClass, record.pingClass)
-        val network = record.networkName ?: networkKindLabel(record.network)
+        val network = record.networkName ?: networkKindLabel(record.network, record.technology)
         val lines = mutableListOf(
             "📊 $subject",
             "📅 $time",

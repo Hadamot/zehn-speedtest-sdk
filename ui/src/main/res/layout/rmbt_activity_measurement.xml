@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-  ~ Copied from open-rmbt-android (activity_measurement.xml). Signal, frequency, server, GPS speed,
+  ~ Copied from open-rmbt-android (activity_measurement.xml). Signal, frequency, GPS speed,
   ~ expert and loop views are removed; the values are set from code (view binding).
   -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -74,6 +74,38 @@
         app:barrierDirection="bottom"
         app:constraint_referenced_ids="network_name,technology_name" />
 
+    <!-- The measurement server once the Control Server has picked it (open-rmbt-android server_block); the space
+         is kept from the start, so the layout does not jump when the name comes. -->
+    <TextView
+        android:id="@+id/server_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/rmbt_padding_large"
+        android:layout_marginTop="@dimen/rmbt_padding_medium"
+        android:text="@string/rmbt_measurement_server_label"
+        android:textColor="@color/rmbt_text_white_transparency_40"
+        android:textSize="@dimen/rmbt_server_label_size"
+        android:textStyle="bold"
+        android:visibility="invisible"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/header_barrier" />
+
+    <TextView
+        android:id="@+id/server_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/rmbt_padding_large"
+        android:layout_marginEnd="@dimen/rmbt_padding_large"
+        android:accessibilityTraversalAfter="@id/server_label"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@android:color/background_light"
+        android:textSize="@dimen/rmbt_server_value_size"
+        android:visibility="invisible"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/server_label" />
+
     <tj.zehn.rmbt.ui.view.curve.MeasurementCurveLayout
         android:id="@+id/curve_layout"
         android:layout_width="wrap_content"
@@ -81,7 +113,7 @@
         app:layout_constraintBottom_toTopOf="@id/guideline"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/network_name" />
+        app:layout_constraintTop_toBottomOf="@id/server_name" />
 
     <ImageView
         android:id="@+id/buttonCancel"

@@ -117,6 +117,7 @@ internal class HistoryStore(
                         .put("networkName", r.networkName ?: JSONObject.NULL)
                         .put("signalLevel", r.signalLevel ?: JSONObject.NULL)
                         .put("location", r.location?.toJson() ?: JSONObject.NULL)
+                        .put("technology", r.technology ?: JSONObject.NULL)
                 )
             }
         }.toString()
@@ -140,6 +141,8 @@ internal class HistoryStore(
                     signalLevel = if (o.isNull("signalLevel")) null else o.optInt("signalLevel"),
                     // Records saved before the location was kept have no "location" at all.
                     location = o.optJSONObject("location")?.toGeoPoint(),
+                    // The same key as the iOS SDK's history; absent in older records.
+                    technology = o.optStringOrNull("technology"),
                 )
             }
         }

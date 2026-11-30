@@ -122,25 +122,73 @@ internal fun TextView.setHistoryRating(download: Classification, upload: Classif
     }
 }
 
-/** Network icon of a history entry or result: Wi-Fi bars by signal level, Ethernet, otherwise unknown. */
-internal fun ImageView.setHistorySignalIcon(kind: NetworkKind, signalLevel: Int?) {
-    setImageResource(
-        when (kind) {
-            NetworkKind.WIFI -> when (signalLevel) {
-                null -> R.drawable.rmbt_ic_signal_unknown_small
-                0, 1 -> R.drawable.rmbt_ic_history_wifi_1
-                2 -> R.drawable.rmbt_ic_history_wifi_2
-                3 -> R.drawable.rmbt_ic_history_wifi_3
-                else -> R.drawable.rmbt_ic_history_wifi_4
-            }
-            NetworkKind.ETHERNET -> R.drawable.rmbt_ic_ethernet
-            NetworkKind.CELLULAR, NetworkKind.OTHER -> R.drawable.rmbt_ic_signal_unknown_small
-        }
-    )
+/**
+ * Network icon of a history entry or result: Wi-Fi bars, or the mobile generation's bars when known
+ * (DataBindingAdapters.getSignalImageResource), by signal level; Ethernet; otherwise unknown.
+ */
+internal fun ImageView.setHistorySignalIcon(kind: NetworkKind, signalLevel: Int?, technology: String? = null) {
+    setImageResource(historySignalIcon(kind, signalLevel, technology))
 }
 
-/** "Wi-Fi", "Ethernet", "Mobile network" or "Network". */
-internal fun Context.networkKindLabel(kind: NetworkKind?): String = getString(
+@DrawableRes
+internal fun historySignalIcon(kind: NetworkKind, signalLevel: Int?, technology: String?): Int {
+    val bars = when (signalLevel) {
+        null -> return if (kind == NetworkKind.ETHERNET) R.drawable.rmbt_ic_ethernet else R.drawable.rmbt_ic_signal_unknown_small
+        0, 1 -> 0
+        2 -> 1
+        3 -> 2
+        else -> 3
+    }
+    return when (kind) {
+        NetworkKind.WIFI -> WIFI_BARS[bars]
+        NetworkKind.CELLULAR -> CELL_BARS[technology]?.get(bars) ?: R.drawable.rmbt_ic_signal_unknown_small
+        NetworkKind.ETHERNET -> R.drawable.rmbt_ic_ethernet
+        NetworkKind.OTHER -> R.drawable.rmbt_ic_signal_unknown_small
+    }
+}
+
+/** The generation's label on the start screen ("4G" in the brand colour), or 0 for none. */
+@DrawableRes
+internal fun technologyLabelIcon(technology: String?): Int = when (technology) {
+    "2G" -> R.drawable.rmbt_ic_2g
+    "3G" -> R.drawable.rmbt_ic_3g
+    "4G" -> R.drawable.rmbt_ic_4g
+    "5G" -> R.drawable.rmbt_ic_5g
+    else -> 0
+}
+
+private val WIFI_BARS = listOf(
+    R.drawable.rmbt_ic_history_wifi_1, R.drawable.rmbt_ic_history_wifi_2,
+    R.drawable.rmbt_ic_history_wifi_3, R.drawable.rmbt_ic_history_wifi_4,
+)
+
+private val CELL_BARS = mapOf(
+    "2G" to listOf(
+        R.drawable.rmbt_ic_history_2g_1, R.drawable.rmbt_ic_history_2g_2,
+        R.drawable.rmbt_ic_history_2g_3, R.drawable.rmbt_ic_history_2g_4,
+    ),
+    "3G" to listOf(
+        R.drawable.rmbt_ic_history_3g_1, R.drawable.rmbt_ic_history_3g_2,
+        R.drawable.rmbt_ic_history_3g_3, R.drawable.rmbt_ic_history_3g_4,
+    ),
+    "4G" to listOf(
+        R.drawable.rmbt_ic_history_4g_1, R.drawable.rmbt_ic_history_4g_2,
+        R.drawable.rmbt_ic_history_4g_3, R.drawable.rmbt_ic_history_4g_4,
+    ),
+    "5G" to listOf(
+        R.drawable.rmbt_ic_history_5g_1, R.drawable.rmbt_ic_history_5g_2,
+        R.drawable.rmbt_ic_history_5g_3, R.drawable.rmbt_ic_history_5g_4,
+    ),
+)
+
+/**
+ * "Wi-Fi", "Ethernet", "Mobile network" or "Network"; on a mobile network of a known [technology] the
+ * technology itself, e.g. "4G".
+ */
+internal fun Context.networkKindLabel(kind: NetworkKind?, technology: String? = null): String =
+    if (kind == NetworkKind.CELLULAR && technology != null) technology else networkKindLabel(kind)
+
+private fun Context.networkKindLabel(kind: NetworkKind?): String = getString(
     when (kind) {
         NetworkKind.WIFI -> R.string.rmbt_home_wifi
         NetworkKind.ETHERNET -> R.string.rmbt_home_ethernet

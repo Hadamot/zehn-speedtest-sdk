@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Wi-Fi SSID on the start screen; read only when the host app already holds the location permission. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- The test runs in a user-initiated data transfer job (Android 14+; no foreground service), so it ends with
+         the app in the background or the screen off. A normal permission, granted on install. -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <!-- The test's notification (progress, "Cancel", the result); asked on "Start" on Android 13+. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application>
         <activity
@@ -23,6 +28,13 @@
             android:name="tj.zehn.rmbt.ui.screen.RmbtHistoryActivity"
             android:exported="false"
             android:theme="@style/rmbt_PreferenceTheme" />
+        <service
+            android:name="tj.zehn.rmbt.ui.screen.MeasurementJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name="tj.zehn.rmbt.ui.screen.MeasurementCancelReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -82,6 +82,17 @@ internal fun locationPermissionsToRequest(context: Context): Array<String> {
     return location.filter { it in declared }.toTypedArray()
 }
 
+/**
+ * The notification permission to ask for before a test (Android 13+), or none when it is allowed. Without it
+ * the test still runs in the background, but its notification is not shown.
+ */
+internal fun notificationPermissionToRequest(context: Context): Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !context.hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+        arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+        emptyArray()
+    }
+
 internal fun Context.hasPermission(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 

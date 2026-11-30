@@ -104,7 +104,7 @@ private class HistoryAdapter(
         val context = holder.itemView.context
         val locale = ConfigurationCompat.getLocales(context.resources.configuration)[0] ?: Locale.getDefault()
         with(holder.binding) {
-            imageSignal.setHistorySignalIcon(record.network, record.signalLevel)
+            imageSignal.setHistorySignalIcon(record.network, record.signalLevel, record.technology)
             textTime.text = HistoryTimeFormat.format(
                 record.timeMillis,
                 record.timezone,

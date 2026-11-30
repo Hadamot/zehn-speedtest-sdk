@@ -2,6 +2,7 @@ package tj.zehn.rmbt.ui.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import tj.zehn.rmbt.ui.model.GeoPoint
 import tj.zehn.rmbt.ui.model.NetworkKind
@@ -31,6 +32,19 @@ class HistoryStoreCodecTest {
     }
 
     @Test
+    fun `the mobile technology survives encode and decode under the iOS SDK's key`() {
+        val records = listOf(
+            testRecord(testUuid = "lte", network = NetworkKind.CELLULAR, technology = "4G"),
+            testRecord(testUuid = "unknown", network = NetworkKind.CELLULAR, technology = null),
+        )
+
+        val json = HistoryStore.encode(records)
+
+        assertEquals(records, HistoryStore.decode(json))
+        assertTrue(json.contains("\"technology\":\"4G\""))
+    }
+
+    @Test
     fun `nothing stored yet is an empty history`() {
         assertEquals(emptyList<Any>(), HistoryStore.decode(null))
         assertEquals(emptyList<Any>(), HistoryStore.decode(""))
@@ -52,6 +66,7 @@ class HistoryStoreCodecTest {
         assertNull(record.networkName)
         assertNull(record.signalLevel)
         assertNull(record.location)
+        assertNull(record.technology)
     }
 
     @Test

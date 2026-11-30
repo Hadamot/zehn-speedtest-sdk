@@ -18,6 +18,10 @@ import tj.zehn.rmbt.ui.screen.SpeedtestActivity
  *   `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` in its manifest and holds neither; the test then
  *   runs whatever the answer. With the permission the result shows where the test ran on a map (the host
  *   app also sets its Maps API key, `com.google.android.geo.API_KEY`). Turn off when the host asks itself.
+ * @param requestNotificationPermission ask on "Start" (Android 13+) for the notifications, unless allowed: the
+ *   test runs in a background job and shows its progress, a "Cancel" action and the result in a
+ *   notification. The test runs whatever the answer, only the notification is then not shown. Turn off when
+ *   the host asks itself.
  * @param wrapContext applied to the base context of every SDK screen, e.g. to show it in the language the
  *   host app chose itself (`Context.createConfigurationContext` with the app's locale). Unchanged by default.
  */
@@ -27,6 +31,7 @@ data class RmbtUiConfig(
     val tag: String? = null,
     val appName: String? = null,
     val requestLocationPermission: Boolean = true,
+    val requestNotificationPermission: Boolean = true,
     val wrapContext: (Context) -> Context = { it },
 )
 

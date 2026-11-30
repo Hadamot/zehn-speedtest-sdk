@@ -9,11 +9,12 @@ import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isInvisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tj.zehn.rmbt.ui.R
 import tj.zehn.rmbt.ui.databinding.RmbtActivityMeasurementBinding
@@ -31,10 +32,13 @@ import tj.zehn.rmbt.ui.util.setUpload
  * The running test, copied from open-rmbt-android (MeasurementActivity): the S curve with the step
  * progress and the live speed, and the bottom panel with ping, download, upload and the speed chart.
  * Opens the result when the test finishes.
+ *
+ * Shows [MeasurementSession]'s test, kept running by [MeasurementJobService]: leaving the screen does not stop it, and
+ * the screen opened again (e.g. from the notification) shows the test where it is, or its outcome.
  */
 internal class MeasurementActivity : RmbtActivity() {
 
-    private val viewModel: MeasurementViewModel by viewModels { MeasurementViewModel.Factory }
+    private lateinit var controller: MeasurementController
     private lateinit var binding: RmbtActivityMeasurementBinding
 
     private var rendered: MeasurementUiState? = null
@@ -47,6 +51,11 @@ internal class MeasurementActivity : RmbtActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // No test: the process was restarted, or the outcome has already been shown.
+        controller = MeasurementSession.current.value ?: run {
+            finish()
+            return
+        }
         binding = RmbtActivityMeasurementBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.padForSystemBars(top = true)
@@ -59,15 +68,20 @@ internal class MeasurementActivity : RmbtActivity() {
             override fun handleOnBackPressed() = confirmCancel()
         })
 
+        // Also in the background ("Cancel" in the notification), so the screen is not there when the user returns.
+        lifecycleScope.launch {
+            controller.outcome.first { it == MeasurementOutcome.Cancelled }
+            close()
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { viewModel.uiState.collect(::render) }
+                launch { controller.uiState.collect(::render) }
                 launch {
-                    viewModel.outcome.collect { outcome ->
+                    controller.outcome.collect { outcome ->
                         when (outcome) {
                             is MeasurementOutcome.Finished -> showResult(outcome.testUuid)
                             is MeasurementOutcome.Failed -> showError(outcome.error)
-                            null -> Unit
+                            MeasurementOutcome.Cancelled, null -> Unit
                         }
                     }
                 }
@@ -84,9 +98,16 @@ internal class MeasurementActivity : RmbtActivity() {
             binding.networkName.text = when {
                 network.kind == NetworkKind.ETHERNET -> getString(R.string.rmbt_home_ethernet)
                 network.name != null -> network.name
-                else -> networkKindLabel(network.kind)
+                else -> networkKindLabel(network.kind, network.technology)
             }
-            binding.technologyName.text = networkKindLabel(network.kind)
+            binding.technologyName.text = networkKindLabel(network.kind, network.technology)
+        }
+
+        if (previous?.serverName != state.serverName || previous == null) {
+            val name = state.serverName
+            binding.serverLabel.isInvisible = name == null
+            binding.serverName.isInvisible = name == null
+            binding.serverName.text = name
         }
 
         val curve = binding.curveLayout
@@ -132,10 +153,8 @@ internal class MeasurementActivity : RmbtActivity() {
         if (cancelDialog?.isShowing == true) return
         cancelDialog = AlertDialog.Builder(this)
             .setMessage(R.string.rmbt_title_cancel_measurement)
-            .setPositiveButton(R.string.rmbt_text_cancel_measurement) { _, _ ->
-                viewModel.cancel()
-                finish()
-            }
+            // The outcome then closes the screen; a test that ended meanwhile shows its outcome instead.
+            .setPositiveButton(R.string.rmbt_text_cancel_measurement) { _, _ -> controller.cancel() }
             .setNegativeButton(R.string.rmbt_text_continue_measurement, null)
             .show()
     }
@@ -143,11 +162,17 @@ internal class MeasurementActivity : RmbtActivity() {
     private fun showResult(testUuid: String) {
         UiFeedback.confirm(binding.root)
         ResultActivity.start(this, testUuid)
+        close()
+    }
+
+    /** The outcome has been shown: the session and the notification forget the test. */
+    private fun close() {
+        MeasurementSession.release(this, controller)
         finish()
     }
 
     /**
-     * The outcome stays in the ViewModel, so after a rotation the new activity shows the dialog again; the old
+     * The outcome stays in the session until the dialog is confirmed, so after a rotation the new activity shows the dialog again; the old
      * one is dismissed in [onDestroy].
      */
     private fun showError(error: Throwable) {
@@ -157,9 +182,19 @@ internal class MeasurementActivity : RmbtActivity() {
         cancelDialog?.dismiss()
         errorDialog = AlertDialog.Builder(this)
             .setMessage(R.string.rmbt_test_dialog_error_text)
-            .setPositiveButton(R.string.rmbt_input_setting_dialog_ok) { _, _ -> finish() }
+            .setPositiveButton(R.string.rmbt_input_setting_dialog_ok) { _, _ -> close() }
             .setCancelable(false)
             .show()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        MeasurementSession.screenVisible = true
+    }
+
+    override fun onStop() {
+        MeasurementSession.screenVisible = false
+        super.onStop()
     }
 
     // A dialog still showing when the activity goes (rotation) would leak its window.
@@ -172,7 +207,9 @@ internal class MeasurementActivity : RmbtActivity() {
     companion object {
         private const val TAG = "RmbtSdk"
 
+        /** Starts a test, or shows the one already running, and opens its screen. */
         fun start(context: Context) {
+            MeasurementSession.start(context)
             context.startActivity(Intent(context, MeasurementActivity::class.java))
         }
     }

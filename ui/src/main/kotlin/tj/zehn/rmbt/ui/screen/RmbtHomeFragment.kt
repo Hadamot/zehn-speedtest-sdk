@@ -23,12 +23,14 @@ import tj.zehn.rmbt.ui.data.HistoryStore
 import tj.zehn.rmbt.ui.data.NetworkMonitor
 import tj.zehn.rmbt.ui.data.NetworkState
 import tj.zehn.rmbt.ui.data.locationPermissionsToRequest
+import tj.zehn.rmbt.ui.data.notificationPermissionToRequest
 import tj.zehn.rmbt.ui.databinding.RmbtFragmentHomeBinding
 import tj.zehn.rmbt.ui.model.LastTestCard
 import tj.zehn.rmbt.ui.model.NetworkKind
 import tj.zehn.rmbt.ui.util.ResultExplanations
 import tj.zehn.rmbt.ui.util.UiFeedback
 import tj.zehn.rmbt.ui.util.networkKindLabel
+import tj.zehn.rmbt.ui.util.technologyLabelIcon
 import tj.zehn.rmbt.ui.util.padForSystemBars
 import java.util.Locale
 
@@ -48,8 +50,11 @@ class RmbtHomeFragment : RmbtFragment() {
     private var contentBottomPadding = 0
     private var cardBottomMargin = 0
 
-    /** The test starts once the user has answered; without the permission it runs without a map point. */
-    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    /**
+     * The test starts once the user has answered; without the location it runs without a map point, without
+     * the notifications its progress and result are not shown outside the app.
+     */
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (isAdded) MeasurementActivity.start(requireContext())
     }
 
@@ -134,10 +139,17 @@ class RmbtHomeFragment : RmbtFragment() {
         applyContentBottomPadding()
     }
 
-    /** Asks for the location first, once per start, when the host app declares it and holds none. */
+    /**
+     * Asks first, once per start, for the location when the host app declares it and holds none, and for the
+     * notifications (Android 13+) when not allowed yet.
+     */
     private fun startTest() {
-        val ask = if (RmbtUi.config.requestLocationPermission) locationPermissionsToRequest(requireContext()) else emptyArray()
-        if (ask.isEmpty()) MeasurementActivity.start(requireContext()) else askLocation.launch(ask)
+        val config = RmbtUi.config
+        val context = requireContext()
+        val location = if (config.requestLocationPermission) locationPermissionsToRequest(context) else emptyArray()
+        val notifications = if (config.requestNotificationPermission) notificationPermissionToRequest(context) else emptyArray()
+        val ask = location + notifications
+        if (ask.isEmpty()) MeasurementActivity.start(context) else askPermissions.launch(ask)
     }
 
     private fun applyContentBottomPadding() {
@@ -160,9 +172,17 @@ class RmbtHomeFragment : RmbtFragment() {
                 if (connected) R.drawable.rmbt_bg_home_with_internet_circle else R.drawable.rmbt_bg_home_without_internet_circle
             )
             setSignalIcon(state)
-            ivTechnology.setImageResource(if (state.kind == NetworkKind.ETHERNET && connected) R.drawable.rmbt_ic_label_ethernet else 0)
+            ivTechnology.setImageResource(
+                when {
+                    !connected -> 0
+                    state.kind == NetworkKind.ETHERNET -> R.drawable.rmbt_ic_label_ethernet
+                    // The generation's label next to the network, as in open-rmbt-android (setTechnologyIcon).
+                    state.kind == NetworkKind.CELLULAR -> technologyLabelIcon(state.technology)
+                    else -> 0
+                }
+            )
 
-            val kindLabel = requireContext().networkKindLabel(state.kind)
+            val kindLabel = requireContext().networkKindLabel(state.kind, state.technology)
             tvNetworkType.text = if (connected && state.name != null) kindLabel else ""
             tvNetworkType.setTextColor(
                 ContextCompat.getColor(requireContext(), if (connected) R.color.rmbt_text_white_transparency_40 else R.color.rmbt_text_gray_transparency_40)

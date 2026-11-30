@@ -1,13 +1,9 @@
 package tj.zehn.rmbt.ui.screen
 
+import android.content.Context
 import android.os.SystemClock
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -38,6 +34,7 @@ import tj.zehn.rmbt.ui.model.NetworkKind
 import tj.zehn.rmbt.ui.model.TestRecord
 import tj.zehn.rmbt.ui.view.SpeedPoint
 import java.util.TimeZone
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /** What the test screen shows. Speeds in bit/s, ping in ns, as the copied views expect. */
@@ -50,7 +47,10 @@ internal data class MeasurementUiState(
     val liveSpeedBps: Long = 0,
     val downloadBps: Long = 0,
     val uploadBps: Long = 0,
+    /** The median ping so far: updated after each ping, final once the pings are done. */
     val pingNanos: Long = 0,
+    /** The measurement server, once the Control Server has picked it. */
+    val serverName: String? = null,
     /** Live speed points of the running download or upload, for the chart. */
     val chart: List<SpeedPoint> = emptyList(),
 )
@@ -59,25 +59,32 @@ internal data class MeasurementUiState(
 internal sealed interface MeasurementOutcome {
     data class Finished(val testUuid: String) : MeasurementOutcome
     data class Failed(val error: Throwable) : MeasurementOutcome
+
+    /** Stopped by the user, on the test screen or in the notification. */
+    data object Cancelled : MeasurementOutcome
 }
 
 /**
- * Runs one test as soon as the screen opens; survives rotation. The dependencies come from [Factory]
- * ([RmbtClient], the device history, the current network); tests pass fakes.
+ * Runs one test, started on creation, in [scope]. Not tied to a screen: [MeasurementSession] keeps it for the
+ * process and [MeasurementJobService] keeps the process running, so the test goes on while the app is in the
+ * background; the test screen only shows it. The real dependencies come from [create] ([RmbtClient], the device
+ * history, the current network); tests pass fakes.
  *
+ * @param scope where the test runs; the main thread, as the state is read there.
  * @param startTest starts the test with the given settings, [RmbtClient.start] by default.
  * @param locate the device location, or null when it is not available; asked once, while the test runs.
  * @param elapsedRealtime monotonic clock for the progress by time, in ms.
  * @param now wall clock for the stored test time, in ms.
  */
-internal class MeasurementViewModel internal constructor(
+internal class MeasurementController internal constructor(
+    private val scope: CoroutineScope,
     private val store: TestRecordSink,
     private val startNetwork: NetworkState,
     private val startTest: (RmbtConfig) -> Flow<RmbtEvent>,
     private val locate: suspend () -> GeoPoint? = { null },
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val now: () -> Long = System::currentTimeMillis,
-) : ViewModel() {
+) {
 
     private val _uiState = MutableStateFlow(MeasurementUiState(network = startNetwork))
     val uiState: StateFlow<MeasurementUiState> = _uiState.asStateFlow()
@@ -88,7 +95,7 @@ internal class MeasurementViewModel internal constructor(
     private var test: Job? = null
 
     /** Looked up next to the test, so it is usually there when the test ends; null on any failure. */
-    private val location: Deferred<GeoPoint?> = viewModelScope.async {
+    private val location: Deferred<GeoPoint?> = scope.async {
         try {
             locate()
         } catch (cancelled: CancellationException) {
@@ -100,18 +107,20 @@ internal class MeasurementViewModel internal constructor(
     private var ticker: Job? = null
 
     init {
-        test = viewModelScope.launch { run() }
+        test = scope.launch { run() }
     }
+
+    /** True until the test has an [outcome]. */
+    val isRunning: Boolean get() = _outcome.value == null
 
     /** Stops the running test; a test that already finished or failed keeps its outcome. */
     fun cancel() {
+        if (!isRunning) return
         ticker?.cancel()
         location.cancel()
         test?.cancel()
-        _uiState.update {
-            if (it.state == MeasurementState.FINISH || it.state == MeasurementState.ERROR) it
-            else it.copy(state = MeasurementState.ABORTED)
-        }
+        _uiState.update { it.copy(state = MeasurementState.ABORTED) }
+        _outcome.value = MeasurementOutcome.Cancelled
     }
 
     private suspend fun run() {
@@ -127,6 +136,8 @@ internal class MeasurementViewModel internal constructor(
         startTest(config).collect { event ->
             when (event) {
                 is RmbtEvent.Phase -> onPhase(event.phase)
+                is RmbtEvent.Server -> _uiState.update { it.copy(serverName = event.name) }
+                is RmbtEvent.Ping -> onPing(event)
                 is RmbtEvent.Progress -> onProgress(event)
                 is RmbtEvent.Finished -> onFinished(event.result)
                 is RmbtEvent.Failed -> {
@@ -141,6 +152,9 @@ internal class MeasurementViewModel internal constructor(
     private fun onPhase(phase: TestPhase) {
         val state = MeasurementState.of(phase)
         when (phase) {
+            // Connecting has steps of its own: each one reached raises the progress.
+            TestPhase.INIT -> if (_uiState.value.state == MeasurementState.INIT) connecting(OPENING_CONNECTIONS)
+            TestPhase.DOWN_PRETEST -> if (_uiState.value.state == MeasurementState.INIT) connecting(PRETEST)
             // The last download value stays as the download result until the test ends.
             TestPhase.UP_PRETEST -> _uiState.update { it.copy(downloadBps = it.liveSpeedBps) }
             TestPhase.SUBMIT -> _uiState.update { it.copy(progress = 100, uploadBps = it.liveSpeedBps) }
@@ -149,21 +163,43 @@ internal class MeasurementViewModel internal constructor(
         if (state != _uiState.value.state) enter(state)
     }
 
-    /**
-     * The SDK reports progress only while it transfers data; connecting and the pings get a progress
-     * by time so the curve keeps moving.
-     */
     private fun enter(state: MeasurementState) {
         ticker?.cancel()
         _uiState.update { it.copy(state = state, progress = 0, liveSpeedBps = 0, chart = emptyList()) }
-        val expectedMs = EXPECTED_STEP_MS[state] ?: return
+        if (state == MeasurementState.INIT) connecting(REQUESTING_TICKET)
+    }
+
+    /**
+     * Connecting reports no progress of its own, only the steps it reaches: asking the Control Server, opening
+     * the connections, the pretest. Each step starts at its [ConnectingStep.from]; in between, the progress
+     * creeps toward the next step's start by time and never reaches it, so it moves without running ahead.
+     */
+    private fun connecting(step: ConnectingStep) {
+        ticker?.cancel()
+        _uiState.update { it.copy(progress = maxOf(it.progress, step.from)) }
         val start = elapsedRealtime()
-        ticker = viewModelScope.launch {
+        ticker = scope.launch {
             while (isActive) {
                 val elapsed = elapsedRealtime() - start
-                val progress = (elapsed * 100 / expectedMs).toInt().coerceAtMost(TIMED_PROGRESS_MAX)
-                _uiState.update { if (it.state == state) it.copy(progress = progress) else it }
+                val progress = step.progressAfter(elapsed)
+                _uiState.update {
+                    if (it.state == MeasurementState.INIT) it.copy(progress = maxOf(it.progress, progress)) else it
+                }
                 delay(TICK_MS)
+            }
+        }
+    }
+
+    /** The pings have their own progress: each ping done, with the median so far as the ping value. */
+    private fun onPing(event: RmbtEvent.Ping) {
+        _uiState.update {
+            if (it.state != MeasurementState.PING) {
+                it
+            } else {
+                it.copy(
+                    progress = (event.fraction * 100).roundToInt().coerceIn(0, 100),
+                    pingNanos = (event.medianMs * 1_000_000).toLong(),
+                )
             }
         }
     }
@@ -200,6 +236,7 @@ internal class MeasurementViewModel internal constructor(
                 networkName = startNetwork.name,
                 signalLevel = startNetwork.signalLevel,
                 location = point,
+                technology = startNetwork.technology,
             )
         )
         _uiState.update {
@@ -215,29 +252,43 @@ internal class MeasurementViewModel internal constructor(
     }
 
     companion object {
-        /** The real dependencies: [RmbtClient], the device history and the network at the start. */
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                MeasurementViewModel(
-                    store = HistoryStore.get(app),
-                    startNetwork = NetworkMonitor(app).current(),
-                    startTest = { config ->
-                        // A client per test, closed with it: it owns sockets' threads and an HTTP client.
-                        val client = RmbtClient(config)
-                        client.start().onCompletion { client.close() }
-                    },
-                    locate = FusedLocationSource(app)::current,
-                )
-            }
+        /** A test with the real dependencies: [RmbtClient], the device history and the network at the start. */
+        fun create(context: Context, scope: CoroutineScope): MeasurementController {
+            val app = context.applicationContext
+            return MeasurementController(
+                scope = scope,
+                store = HistoryStore.get(app),
+                startNetwork = NetworkMonitor(app).current(),
+                startTest = { config ->
+                    // A client per test, closed with it: it owns sockets' threads and an HTTP client.
+                    val client = RmbtClient(config)
+                    client.start().onCompletion { client.close() }
+                },
+                locate = FusedLocationSource(app)::current,
+            )
         }
 
         private const val TICK_MS = 100L
         private const val LOCATION_WAIT_MS = 3_000L
-        private const val TIMED_PROGRESS_MAX = 95
-        private val EXPECTED_STEP_MS = mapOf(
-            MeasurementState.INIT to 3_000L,
-            MeasurementState.PING to 1_500L,
-        )
+
+        /** The steps of connecting and the progress, 0..100, each one starts at. */
+        internal val REQUESTING_TICKET = ConnectingStep(from = 0, until = 30)
+        internal val OPENING_CONNECTIONS = ConnectingStep(from = 30, until = 50)
+        internal val PRETEST = ConnectingStep(from = 50, until = 100)
+    }
+}
+
+/**
+ * A step of connecting, from [from] up to (not including) [until], the next step's start. The progress after
+ * `t` ms in the step is `from + (until - from)(1 - e^(-t / 1 s))`: two thirds of the way after a second.
+ */
+internal data class ConnectingStep(val from: Int, val until: Int) {
+    fun progressAfter(elapsedMs: Long): Int {
+        val share = 1 - exp(-elapsedMs.coerceAtLeast(0) / CREEP_MS)
+        return (from + (until - from) * share).toInt().coerceAtMost(until - 1)
+    }
+
+    private companion object {
+        const val CREEP_MS = 1_000.0
     }
 }

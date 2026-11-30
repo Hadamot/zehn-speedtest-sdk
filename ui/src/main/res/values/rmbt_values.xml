@@ -73,6 +73,8 @@
     <dimen name="rmbt_measurement_bottom_header_height">56dp</dimen>
     <dimen name="rmbt_network_label_size">14sp</dimen>
     <dimen name="rmbt_network_name_size">20sp</dimen>
+    <dimen name="rmbt_server_label_size">12sp</dimen>
+    <dimen name="rmbt_server_value_size">16sp</dimen>
     <dimen name="rmbt_padding_extra_large">24dp</dimen>
     <dimen name="rmbt_padding_large">16dp</dimen>
     <dimen name="rmbt_padding_medium">8dp</dimen>

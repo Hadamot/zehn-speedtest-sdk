@@ -33,6 +33,15 @@ internal object MeasurementPhases {
     }
 
     /**
+     * Progress of the whole test, 0..100, from its step and the step's own [stepProgress] (0..100): each step
+     * is an equal share. `null` outside the steps.
+     */
+    fun overallProgress(state: MeasurementState, stepProgress: Int, qosEnabled: Boolean = false): Int? {
+        val phase = of(state, qosEnabled) ?: return null
+        return ((phase.step - 1) * 100 + stepProgress.coerceIn(0, 100)) / phase.total
+    }
+
+    /**
      * The value the test has just finished measuring when it moves from [previous] to [current]:
      * the ping is final once the download starts, the download once the upload starts, and so on.
      */
