@@ -88,5 +88,10 @@ publishing {
                 password = providers.environmentVariable("GITHUB_TOKEN").orNull
             }
         }
+        // Same public repo as :rmbt-sdk (gh-pages/maven): apps resolve both without a token.
+        maven {
+            name = "Pages"
+            url = uri(rootProject.file(providers.gradleProperty("pagesRepo").getOrElse("build/pages/maven")))
+        }
     }
 }

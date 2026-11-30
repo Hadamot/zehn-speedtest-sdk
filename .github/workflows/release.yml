@@ -48,7 +48,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew :rmbt-sdk:publishAllPublicationsToGitHubPackagesRepository :rmbt-sdk:publishAllPublicationsToPagesRepository :rmbt-sdk:jsBrowserProductionLibraryDistribution -PsdkVersion="${{ inputs.version }}" -PpagesRepo=pages/maven
+      - run: ./gradlew :rmbt-sdk:publishAllPublicationsToGitHubPackagesRepository :rmbt-sdk:publishAllPublicationsToPagesRepository :rmbt-sdk-ui:publishAllPublicationsToGitHubPackagesRepository :rmbt-sdk-ui:publishAllPublicationsToPagesRepository :rmbt-sdk:jsBrowserProductionLibraryDistribution -PsdkVersion="${{ inputs.version }}" -PpagesRepo=pages/maven
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ github.token }}
