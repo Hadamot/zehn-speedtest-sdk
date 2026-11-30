@@ -1,0 +1,208 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "tj.zehn.rmbt",
+    "module": "rmbt-sdk-ui",
+    "version": "0.2.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "tj.zehn.rmbt",
+          "module": "rmbt-sdk",
+          "version": {
+            "requires": "0.2.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "androidx.databinding",
+          "module": "viewbinding",
+          "version": {
+            "requires": "9.2.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-ui-0.2.0.aar",
+          "url": "rmbt-sdk-ui-0.2.0.aar",
+          "size": 787445,
+          "sha512": "765ccbe7b867318c49ea7b7bf25323078c585a078daa938240c297eb314c02b3bb119d737d044f4de67ed74c0a49160b46e3e4cef7fd6761168f2bd3eddffa3a",
+          "sha256": "37f4a31fede49e843e29a1cb6470d49eaa0c64becc8bc281733250d19170e453",
+          "sha1": "1c9fe0f1edb90be9d3880c2d75c475804b16beab",
+          "md5": "dfb332960c14e5ef4541f08ac082ac25"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.core",
+          "module": "core-ktx",
+          "version": {
+            "requires": "1.18.0"
+          }
+        },
+        {
+          "group": "androidx.appcompat",
+          "module": "appcompat",
+          "version": {
+            "requires": "1.7.1"
+          }
+        },
+        {
+          "group": "com.google.android.material",
+          "module": "material",
+          "version": {
+            "requires": "1.14.0"
+          }
+        },
+        {
+          "group": "androidx.constraintlayout",
+          "module": "constraintlayout",
+          "version": {
+            "requires": "2.2.1"
+          }
+        },
+        {
+          "group": "androidx.recyclerview",
+          "module": "recyclerview",
+          "version": {
+            "requires": "1.4.0"
+          }
+        },
+        {
+          "group": "androidx.activity",
+          "module": "activity-ktx",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "androidx.fragment",
+          "module": "fragment-ktx",
+          "version": {
+            "requires": "1.8.9"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-runtime-ktx",
+          "version": {
+            "requires": "2.10.0"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-viewmodel-ktx",
+          "version": {
+            "requires": "2.10.0"
+          }
+        },
+        {
+          "group": "com.google.android.gms",
+          "module": "play-services-location",
+          "version": {
+            "requires": "21.3.0"
+          }
+        },
+        {
+          "group": "com.google.android.gms",
+          "module": "play-services-maps",
+          "version": {
+            "requires": "20.0.0"
+          }
+        },
+        {
+          "group": "tj.zehn.rmbt",
+          "module": "rmbt-sdk",
+          "version": {
+            "requires": "0.2.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "androidx.databinding",
+          "module": "viewbinding",
+          "version": {
+            "requires": "9.2.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-ui-0.2.0.aar",
+          "url": "rmbt-sdk-ui-0.2.0.aar",
+          "size": 787445,
+          "sha512": "765ccbe7b867318c49ea7b7bf25323078c585a078daa938240c297eb314c02b3bb119d737d044f4de67ed74c0a49160b46e3e4cef7fd6761168f2bd3eddffa3a",
+          "sha256": "37f4a31fede49e843e29a1cb6470d49eaa0c64becc8bc281733250d19170e453",
+          "sha1": "1c9fe0f1edb90be9d3880c2d75c475804b16beab",
+          "md5": "dfb332960c14e5ef4541f08ac082ac25"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "rmbt-sdk-ui-0.2.0-sources.jar",
+          "url": "rmbt-sdk-ui-0.2.0-sources.jar",
+          "size": 96020,
+          "sha512": "57bcd5bd9d13c52734d429a522d0d0e3586c8acf5daa3c9caefdd608c379ee3f9219c1b7211809d5f4631e0a0be478d9936721de95faf752b16e2ac80b8bc627",
+          "sha256": "cf353f795804fd6384a51f1c85c564ef948afdd1550824b069ed428f4d7a7185",
+          "sha1": "cf108266623ae0b29f401ff78a377dba1cc29c17",
+          "md5": "0c96d49c3346009207897ae1891ede28"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../rmbt-sdk/0.2.0/rmbt-sdk-0.2.0.module",
+    "group": "tj.zehn.rmbt",
+    "module": "rmbt-sdk",
+    "version": "0.2.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-jvm-0.2.0.jar",
+          "url": "rmbt-sdk-jvm-0.2.0.jar",
+          "size": 282600,
+          "sha512": "52fe22015b5983f78cc253114597fca40ada550c6eaf112d85e39c8e45710f6516b4c42b73e98f904219b7ff7016af430280419c7e3cf88ede500f6e3571b857",
+          "sha256": "15db61e6fd9963ef3f15b98c8a05b78832c66269f33d53707410e7a54f8a51fe",
+          "sha1": "8ccf24460cae86525fb2d24ef8efd5c0d438af25",
+          "md5": "0dfea97797f598abf35b23eb3579422b"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-cio",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-network",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-network-tls",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-websockets",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-content-negotiation",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-serialization-kotlinx-json",
+          "version": {
+            "requires": "3.6.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-jvm-0.2.0.jar",
+          "url": "rmbt-sdk-jvm-0.2.0.jar",
+          "size": 282600,
+          "sha512": "52fe22015b5983f78cc253114597fca40ada550c6eaf112d85e39c8e45710f6516b4c42b73e98f904219b7ff7016af430280419c7e3cf88ede500f6e3571b857",
+          "sha256": "15db61e6fd9963ef3f15b98c8a05b78832c66269f33d53707410e7a54f8a51fe",
+          "sha1": "8ccf24460cae86525fb2d24ef8efd5c0d438af25",
+          "md5": "0dfea97797f598abf35b23eb3579422b"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "rmbt-sdk-jvm-0.2.0-sources.jar",
+          "url": "rmbt-sdk-jvm-0.2.0-sources.jar",
+          "size": 28695,
+          "sha512": "803c0db21409363d7ccd6902abbc5131fc25996e7c3f20819e231d6d7a7b13642417268e6369ea2d5e09ab8ac7c4fad35d47281335475b851bc949a410570de7",
+          "sha256": "73a8f9488c1c382278fe8bd69de95d835214725ad9020fbc644c5874100a9219",
+          "sha1": "7ef812599afe459c87c6b872682d1697de5d2ccb",
+          "md5": "b800c8f7d6af0400e6a540f8a76f0dd0"
+        }
+      ]
+    }
+  ]
+}
