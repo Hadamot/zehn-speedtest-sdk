@@ -5,8 +5,10 @@ import tj.zehn.rmbt.TestPhase
 import tj.zehn.rmbt.measure.Clock
 import tj.zehn.rmbt.measure.LiveMeter
 import tj.zehn.rmbt.measure.MonotonicClock
+import tj.zehn.rmbt.measure.PingSample
 import tj.zehn.rmbt.measure.Throughput
 import tj.zehn.rmbt.measure.download
+import tj.zehn.rmbt.measure.medianServerNanos
 import tj.zehn.rmbt.measure.ping
 import tj.zehn.rmbt.measure.pretestDownload
 import tj.zehn.rmbt.measure.pretestUpload
@@ -14,7 +16,7 @@ import tj.zehn.rmbt.measure.upload
 import tj.zehn.rmbt.transport.Connector
 import kotlin.random.Random
 
-class MeasurementRunner(
+internal class MeasurementRunner(
     private val connector: Connector,
     private val clock: Clock = MonotonicClock(),
     private val onEvent: (RmbtEvent) -> Unit = {},
@@ -31,7 +33,11 @@ class MeasurementRunner(
             val chunks = sessions.indices.map { Random.nextBytes(pretests[it].chunkSize) }
 
             phase(TestPhase.PING)
-            val pings = List(params.pings) { sessions.first().socket.ping(clock) }
+            val pings = ArrayList<PingSample>(params.pings)
+            repeat(params.pings) { done ->
+                pings += sessions.first().socket.ping(clock)
+                onEvent(RmbtEvent.Ping((done + 1).toDouble() / params.pings, pings.medianServerNanos() / NANOS_PER_MS))
+            }
 
             phase(TestPhase.DOWNLOAD)
             val durationNanos = params.durationSec * NANOS_PER_SECOND
@@ -76,5 +82,6 @@ class MeasurementRunner(
     private companion object {
         const val SLOW_PRETEST_CHUNKS = 4
         const val NANOS_PER_SECOND = 1_000_000_000L
+        const val NANOS_PER_MS = 1e6
     }
 }

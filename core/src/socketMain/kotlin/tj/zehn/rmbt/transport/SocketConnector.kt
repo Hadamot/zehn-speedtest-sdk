@@ -5,27 +5,40 @@ import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
-import io.ktor.network.tls.TLSConfigBuilder
 import io.ktor.network.tls.tls
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 import tj.zehn.rmbt.Transport
 
-class SocketConnector(private val selector: SelectorManager = SelectorManager()) : Connector {
+/** TCP and TLS connections; [close] releases the selector and its threads. */
+internal class SocketConnector(private val selector: SelectorManager = SelectorManager()) : Connector, AutoCloseable {
     override suspend fun connect(endpoint: Endpoint): Connection {
-        val plain = aSocket(selector).tcp().connect(endpoint.host, endpoint.port) { noDelay = true }
+        // Resolving the host name blocks the thread.
+        val plain = withContext(Dispatchers.IO) {
+            aSocket(selector).tcp().connect(endpoint.host, endpoint.port) { noDelay = true }
+        }
         val socket = if (endpoint.transport == Transport.TLS) {
-            plain.tls(selector.coroutineContext) { acceptAnyCertificate() }
+            try {
+                // The platform's trusted CAs and the host name: an app that accepts any certificate is
+                // rejected by Google Play (unsafe X509TrustManager), and the servers have public certificates.
+                plain.tls(selector.coroutineContext) { serverName = endpoint.host }
+            } catch (error: Throwable) {
+                plain.close()
+                throw error
+            }
         } else {
             plain
         }
         return SocketConnection(plain, socket, socket.openReadChannel(), socket.openWriteChannel(autoFlush = false))
     }
-}
 
-internal expect fun TLSConfigBuilder.acceptAnyCertificate()
+    override fun close() = selector.close()
+}
 
 private class SocketConnection(
     private val plain: Socket,
@@ -42,7 +55,10 @@ private class SocketConnection(
     override suspend fun flush() = output.flush()
 
     override suspend fun close() {
-        socket.close()
-        plain.close()
+        try {
+            socket.close()
+        } finally {
+            if (plain !== socket) plain.close()
+        }
     }
 }
