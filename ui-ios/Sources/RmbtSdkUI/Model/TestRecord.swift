@@ -47,7 +47,7 @@ struct TestRecord: Codable, Equatable, Identifiable {
     /// Signal level 0...4 when known; iOS doesn't tell apps the signal, so always nil here.
     let signalLevel: Int?
     let location: GeoPoint?
-    /// Mobile generation when known, e.g. "4G"; not in records made on Android.
+    /// Mobile generation when known, e.g. "4G"; on Android only when the host app holds READ_PHONE_STATE.
     let technology: String?
 
     var id: String { testUuid }

@@ -124,6 +124,8 @@ lifecycleScope.launch {
     client.start().collect { event ->
         when (event) {
             is RmbtEvent.Phase -> phaseView.text = event.phase.name
+            is RmbtEvent.Server -> serverView.text = event.name
+            is RmbtEvent.Ping -> pingView.text = "${event.medianMs} ms"
             is RmbtEvent.Progress -> gauge.value = event.mbps
             is RmbtEvent.Finished -> {
                 prefs.edit().putString("rmbt_client_uuid", event.result.clientUuid).apply()
@@ -182,6 +184,21 @@ and the coordinates. The SDK declares no location permission and no key; the hos
     <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsApiKey}" />
 </application>
 ```
+
+**Background.** The test runs in a JobScheduler job: on Android 14+ a user-initiated data transfer job
+(`RUN_USER_INITIATED_JOBS`, a normal permission the SDK declares), on 12–13 an expedited job, before that a job
+without delay. It goes on with the app in the background, closed from the recent apps or the screen off. There is
+no foreground service, so nothing to declare in Play Console. Its notification shows the step, the speed and
+"Cancel", then the result when the test ended while its screen was not open; a tap opens the result. On
+Android 13+ the SDK asks for the notification permission when the user taps "Start"
+(`RmbtUiConfig(requestNotificationPermission = false)` if the app asks itself); without it the test still
+runs, only the notification is not shown. The job's id is `1380794964`: JobScheduler ids are shared with the
+host app's own jobs.
+
+**Network name and technology.** Without permissions the screens show "Wi-Fi" and "Mobile network". With
+the location the SDK shows the Wi-Fi name (SSID); with `READ_PHONE_STATE` the mobile generation (2G…5G,
+5G NSA from Android 12) on the start, test and result screens and in the history, and sends the exact network
+type with the test. The SDK never asks for `READ_PHONE_STATE`; on Android 10 and older the generation needs none.
 
 With the permissions declared, the SDK asks for them when the user taps "Start" (turn off with
 `RmbtUiConfig(requestLocationPermission = false)` if the app asks itself); the test runs whatever the
@@ -301,6 +318,8 @@ const result = await client.start(
     state.progress = fraction;
     state.mbps = mbps;
   },
+  (server) => (state.server = server),               // optional, since 0.2.0
+  (fraction, medianMs) => (state.ping = medianMs),   // optional, since 0.2.0
 );
 localStorage.setItem("rmbtClientUuid", result.clientUuid);
 
@@ -338,7 +357,9 @@ rejected by the Control Server.
 
 | Event | Fields |
 |---|---|
+| `RmbtEvent.Server` | `name` of the measurement server, once, before `INIT` (since 0.2.0) |
 | `RmbtEvent.Phase` | `phase`: `INIT`, `DOWN_PRETEST`, `PING`, `DOWNLOAD`, `UP_PRETEST`, `UPLOAD`, `SUBMIT` |
+| `RmbtEvent.Ping` | after each ping of `PING`: `fraction` of the pings done, `medianMs` so far (the result's `pingMs` after the last; since 0.2.0) |
 | `RmbtEvent.Progress` | `phase`, `fraction` 0..1, `mbps` (live, ~10 per second) |
 | `RmbtEvent.Finished` | `result` |
 | `RmbtEvent.Failed` | `error` |

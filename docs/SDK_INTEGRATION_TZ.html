@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ТЗ: интеграция Zehn Speedtest SDK без UI</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f6f7f9;
+    --ink: #1b1f24;
+    --quiet: #5b6470;
+    --rule: #dde1e6;
+    --edge: #8a929c;
+    --accent: #1f6feb;
+    --accent-tint: rgba(31, 111, 235, 0.10);
+    --code-bg: #eef1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15181c;
+      --surface: #1d2126;
+      --ink: #e6e9ed;
+      --quiet: #9aa4af;
+      --rule: #2f353c;
+      --edge: #7d8792;
+      --accent: #58a6ff;
+      --accent-tint: rgba(88, 166, 255, 0.14);
+      --code-bg: #262b31;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15181c;
+    --surface: #1d2126;
+    --ink: #e6e9ed;
+    --quiet: #9aa4af;
+    --rule: #2f353c;
+    --edge: #7d8792;
+    --accent: #58a6ff;
+    --accent-tint: rgba(88, 166, 255, 0.14);
+    --code-bg: #262b31;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--rule); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p { margin: 0 0 12px; }
+  .byline { color: var(--quiet); font-size: 14px; margin-bottom: 20px; }
+  .lead { font-size: 17px; }
+  a { color: var(--accent); }
+  code {
+    font: 0.88em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+  ul, ol { margin: 0 0 12px; padding-left: 24px; }
+  li { margin: 4px 0; }
+  li > ul { margin-top: 4px; }
+  .table-wrap { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--rule); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+  th { background: var(--surface); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  ul.check { list-style: none; padding-left: 4px; }
+  ul.check li { padding-left: 28px; position: relative; }
+  ul.check li::before {
+    content: ""; position: absolute; left: 0; top: 4px;
+    width: 16px; height: 16px; border: 1.5px solid var(--edge); border-radius: 4px;
+  }
+  figure { margin: 8px 0 16px; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--quiet); font-size: 13px; margin-top: 6px; }
+  nav.toc { background: var(--surface); border-radius: 8px; padding: 12px 16px; margin: 0 0 8px; font-size: 14.5px; }
+  nav.toc ol { margin: 0; columns: 2; column-gap: 32px; }
+  @media (max-width: 600px) { nav.toc ol { columns: 1; } h1 { font-size: 24px; } }
+  @media print {
+    body { font-size: 12pt; }
+    main { max-width: none; padding: 0; }
+    nav.toc { display: none; }
+    h2 { break-after: avoid; }
+    .table-wrap, figure { break-inside: avoid; }
+    a { color: inherit; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>ТЗ: интеграция Zehn Speedtest SDK без UI</h1>
+<div class="byline">27.11.2026 · версия SDK 0.2.0</div>
+
+<p class="lead">Приложение подключает только ядро SDK (Android <code>rmbt-sdk</code>, iOS <code>RmbtSdk</code>, веб <code>@hadamot/speedtest-sdk</code>) и само рисует экран теста. Оно отвечает за запуск и отмену теста, показ хода и результата, работу в фоне и хранение <code>clientUuid</code>. Ниже — что реализовать и как принять работу.</p>
+
+<nav class="toc" aria-label="Содержание">
+  <ol>
+    <li><a href="#s1">Что подключать</a></li>
+    <li><a href="#s2">Как устроен тест</a></li>
+    <li><a href="#s3">Что должно сделать приложение</a></li>
+    <li><a href="#s4">API</a></li>
+    <li><a href="#s5">Требования по платформам</a></li>
+    <li><a href="#s6">Фоновое выполнение</a></li>
+    <li><a href="#s7">Тип сети</a></li>
+    <li><a href="#s8">Безопасность, данные и магазины</a></li>
+    <li><a href="#s9">Приёмка</a></li>
+    <li><a href="#s10">Открытые вопросы</a></li>
+  </ol>
+</nav>
+
+<h2 id="s1">1. Что подключать</h2>
+<p>Подключается одно ядро SDK, без модулей экранов (<code>rmbt-sdk-ui</code> / <code>RmbtSdkUI</code> не нужны). Пакеты публичные, токен GitHub не нужен. ТЗ написано под версию <strong>0.2.0</strong>: в ней появились события <code>Server</code> и <code>Ping</code> и проверка TLS-сертификата. Опубликована пока <strong>0.1.2</strong> (см. раздел 10).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Платформа</th><th>Артефакт</th><th>Откуда</th><th>Минимум</th></tr></thead>
+  <tbody>
+    <tr><td>Android</td><td><code>tj.zehn.rmbt:rmbt-sdk</code></td><td>Maven <code>https://hadamot.github.io/zehn-speedtest-sdk/maven</code></td><td>minSdk 24, Kotlin 2.2+</td></tr>
+    <tr><td>iOS</td><td>Swift Package, продукт <code>RmbtSdk</code></td><td><code>https://github.com/Hadamot/zehn-speedtest-sdk</code> (или <code>RmbtSdk.xcframework.zip</code> из GitHub Release)</td><td>iOS 16+ (в 0.1.x — iOS 15)</td></tr>
+    <tr><td>Веб</td><td>npm <code>@hadamot/speedtest-sdk</code></td><td>tgz-архив из <a href="https://github.com/Hadamot/zehn-speedtest-sdk/releases">GitHub Releases</a>, по ссылке на версию</td><td>браузер с <code>WebSocket</code>; Node — через встроенный <code>ws</code></td></tr>
+  </tbody>
+</table></div>
+<p>Сервер по умолчанию — Tojiktelecom: Control Server <code>https://speedtest.tojiktelecom.tj/RMBTControlServer</code>. Сервер измерений назначает Control Server в каждом тесте, приложение его не настраивает и не зашивает в код. <code>controlUrl</code> меняют только для другого бэкенда (например, тестового стенда).</p>
+<p>На Android с версией 0.1.2 нужно отдельно подключить <code>org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0</code>, начиная с 0.2.0 он приходит вместе с SDK.</p>
+
+<h2 id="s2">2. Как устроен тест</h2>
+<p>Приложение работает только с <code>RmbtClient</code>; с серверами говорит SDK. Тест на Wi-Fi занимает около 20–25&nbsp;с.</p>
+<figure>
+<svg viewBox="0 0 760 312" role="img" aria-label="Приложение работает только с SDK; сервер измерений назначает Control Server" font-size="13" font-family="inherit">
+  <defs>
+    <marker id="sdk-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" style="fill: var(--edge)"/>
+    </marker>
+  </defs>
+  <text x="24" y="32" font-size="15" font-weight="600" style="fill: var(--ink)">Приложение работает только с SDK; сервер измерений назначает Control Server</text>
+  <text x="24" y="52" font-size="11.5" style="fill: var(--quiet)">Выделено — то, что делает ваше приложение; цифры — шаги из списка ниже</text>
+  <g fill="none" stroke-width="1.25" style="stroke: var(--edge)">
+    <path d="M200 140H292" marker-end="url(#sdk-arrow)"/>
+    <path d="M292 176H200" marker-end="url(#sdk-arrow)"/>
+    <path d="M468 128H514V108H544" marker-end="url(#sdk-arrow)"/>
+    <path d="M468 188H514V244H544" marker-end="url(#sdk-arrow)"/>
+    <path d="M640 152V200" stroke-dasharray="4 4" marker-end="url(#sdk-arrow)"/>
+  </g>
+  <rect x="24" y="110" width="176" height="96" rx="8" stroke-width="2" style="fill: var(--accent-tint); stroke: var(--accent)"/>
+  <text x="112" y="134" text-anchor="middle" font-size="15" font-weight="600" style="fill: var(--ink)">Приложение</text>
+  <text x="40" y="156" font-size="11.5" style="fill: var(--ink)">экран, запуск, отмена</text>
+  <text x="40" y="172" font-size="11.5" style="fill: var(--ink)">хранит clientUuid</text>
+  <text x="40" y="188" font-size="11.5" style="fill: var(--ink)">фон, тип сети</text>
+  <rect x="292" y="110" width="176" height="96" rx="8" fill="none" stroke-width="1.25" style="stroke: var(--edge)"/>
+  <text x="380" y="134" text-anchor="middle" font-size="15" font-weight="600" style="fill: var(--ink)">SDK · RmbtClient</text>
+  <text x="308" y="156" font-size="11.5" style="fill: var(--ink)">измеряет скорость</text>
+  <text x="308" y="172" font-size="11.5" style="fill: var(--ink)">отправляет результат</text>
+  <text x="308" y="188" font-size="11.5" style="fill: var(--ink)">события — в приложение</text>
+  <rect x="544" y="64" width="192" height="88" rx="8" fill="none" stroke-width="1.25" style="stroke: var(--edge)"/>
+  <text x="640" y="88" text-anchor="middle" font-size="15" font-weight="600" style="fill: var(--ink)">Control Server</text>
+  <text x="560" y="110" font-size="11.5" style="fill: var(--ink)">1 регистрация, 2 тикет</text>
+  <text x="560" y="126" font-size="11.5" style="fill: var(--ink)">4 приём результата</text>
+  <rect x="544" y="200" width="192" height="88" rx="8" fill="none" stroke-width="1.25" style="stroke: var(--edge)"/>
+  <text x="640" y="224" text-anchor="middle" font-size="15" font-weight="600" style="fill: var(--ink)">Сервер измерений</text>
+  <text x="560" y="246" font-size="11.5" style="fill: var(--ink)">3 пинг, загрузка, передача</text>
+  <text x="560" y="262" font-size="11.5" style="fill: var(--ink)">TLS или WebSocket</text>
+  <text x="246" y="130" text-anchor="middle" font-size="11.5" style="fill: var(--quiet)">start, cancel</text>
+  <text x="246" y="194" text-anchor="middle" font-size="11.5" style="fill: var(--quiet)">события</text>
+  <text x="491" y="120" text-anchor="middle" font-size="11.5" style="fill: var(--quiet)">HTTPS</text>
+  <text x="491" y="206" text-anchor="middle" font-size="11.5" style="fill: var(--quiet)">RMBT</text>
+  <text x="648" y="181" font-size="11.5" style="fill: var(--quiet)">назначает</text>
+</svg>
+<figcaption>Компоненты теста · 4 шага</figcaption>
+</figure>
+<ol>
+  <li><strong>Регистрация</strong> (<code>POST /settings</code>) — только если <code>clientUuid</code> не передан.</li>
+  <li><strong>Тикет</strong> (<code>POST /testRequest</code>): сервер измерений, токен, число потоков, длительность и число пингов. Событие <code>Server</code>.</li>
+  <li><strong>Измерение</strong> по протоколу RMBT над несколькими соединениями, фазы по порядку: <code>INIT</code> (подключение) → <code>DOWN_PRETEST</code> (~2&nbsp;с, подбор размера блока) → <code>PING</code> → <code>DOWNLOAD</code> → <code>UP_PRETEST</code> → <code>UPLOAD</code>.</li>
+  <li><strong>Отправка результата</strong> (<code>POST /result</code>), фаза <code>SUBMIT</code>, затем <code>Finished</code>.</li>
+</ol>
+
+<h2 id="s3">3. Что должно сделать приложение</h2>
+<p>SDK только измеряет и отправляет результат на сервер. Экран, история, фон и хранение данных — на стороне приложения.</p>
+<ol>
+  <li><strong>Запуск.</strong> Тест запускается только по действию пользователя. Один тест за раз: пока он идёт, кнопка «Старт» недоступна. Без сети тест не запускается, пользователь видит причину.</li>
+  <li><strong>Клиент на каждый тест.</strong> Создать <code>RmbtClient(config)</code> перед тестом и вызвать <code>close()</code> после него — при любом исходе, включая ошибку и отмену. Клиент держит HTTP-клиент и потоки сокетов; без <code>close()</code> они утекают.</li>
+  <li><strong><code>clientUuid</code>.</strong> В первом тесте передать <code>null</code> — сервер зарегистрирует клиента. После каждого успешного теста сохранить <code>result.clientUuid</code> (SharedPreferences, UserDefaults, <code>localStorage</code>) и передавать его в следующих тестах. Иначе каждый тест создаёт на сервере нового клиента.</li>
+  <li><strong>Ход теста.</strong> Показывать текущий шаг по событию <code>Phase</code>: <code>INIT</code> и <code>DOWN_PRETEST</code> — «Подключение», <code>PING</code> — «Пинг», <code>DOWNLOAD</code> — «Загрузка», <code>UP_PRETEST</code> и <code>UPLOAD</code> — «Передача», <code>SUBMIT</code> — «Сохранение результата».
+    <ul>
+      <li>Скорость и прогресс брать из <code>Progress</code> только для <code>DOWNLOAD</code> и <code>UPLOAD</code>; <code>Progress</code> претестов не показывать.</li>
+      <li>Последнее значение скорости шага загрузки остаётся на экране, пока идёт передача.</li>
+      <li>Имя сервера — из <code>Server</code>, пинг и прогресс шага пинга — из <code>Ping</code> (<code>medianMs</code>, <code>fraction</code>).</li>
+    </ul>
+  </li>
+  <li><strong>Результат.</strong> По <code>Finished</code> показать загрузку и передачу (Мбит/с), пинг (мс) и сервер. Историю SDK не хранит: если она нужна, приложение сохраняет <code>RmbtResult</code> само (с датой, часовым поясом и типом сети).</li>
+  <li><strong>Ошибка.</strong> По <code>Failed</code> (или исключению из <code>run</code>) показать понятное сообщение и кнопку «Повторить», без текста исключения. Текст исключения и стек — в лог для разработчиков.</li>
+  <li><strong>Отмена.</strong> Кнопка отмены с подтверждением вызывает <code>cancel()</code>. Отмена — не ошибка: <code>CancellationException</code> (Kotlin) и <code>CancellationError</code> (Swift) не показываются пользователю. После отмены результат не приходит и на сервер не отправляется.</li>
+  <li><strong>Уход с экрана.</strong> Либо отменить тест, либо довести его в фоне (раздел 6) — выбрать одно и описать в своём ТЗ. Пока экран теста открыт, он не гаснет (<code>FLAG_KEEP_SCREEN_ON</code>, <code>isIdleTimerDisabled</code>).</li>
+  <li><strong>Тип сети.</strong> Перед стартом определить текущую сеть и передать её код в <code>networkType</code> (раздел 7).</li>
+  <li><strong>Метка приложения.</strong> Передавать <code>tag</code> (например, <code>"mytelecom-android"</code>) и при необходимости <code>apiKey</code>, чтобы тесты приложения можно было отличить на сервере.</li>
+</ol>
+
+<h2 id="s4">4. API</h2>
+<p>Всё, что нужно приложению, — <code>RmbtClient</code>, <code>RmbtConfig</code>, <code>RmbtEvent</code>, <code>RmbtResult</code> и исключения. Остальные типы SDK внутренние.</p>
+
+<h3>Точки входа</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Платформа</th><th>Запуск</th><th>Отмена</th><th>Освобождение</th></tr></thead>
+  <tbody>
+    <tr><td>Android (Kotlin)</td><td><code>client.start(): Flow&lt;RmbtEvent&gt;</code> или <code>suspend client.run { event -&gt; }: RmbtResult</code></td><td><code>client.cancel()</code> или отмена корутины</td><td><code>client.close()</code></td></tr>
+    <tr><td>iOS (Swift)</td><td><code>try await client.run(onEvent:)</code> → <code>RmbtResult</code></td><td><code>client.cancel()</code> или отмена <code>Task</code></td><td><code>client.close()</code></td></tr>
+    <tr><td>Веб (JS/TS)</td><td><code>client.start(onPhase, onProgress, onServer?, onPing?)</code> → <code>Promise&lt;RmbtWebResult&gt;</code></td><td><code>client.cancel()</code></td><td>—</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Настройки <code>RmbtConfig</code></h3>
+<p>Веб: <code>RmbtWebOptions(controlUrl?, apiKey?, clientUuid?, threads?, durationSec?, tag?, measurementHost?)</code>.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Поле</th><th>По умолчанию</th><th>Что передаёт приложение</th></tr></thead>
+  <tbody>
+    <tr><td><code>controlUrl</code></td><td><code>RmbtConfig.DEFAULT_CONTROL_URL</code> (Tojiktelecom)</td><td>Не менять, кроме тестового стенда</td></tr>
+    <tr><td><code>apiKey</code></td><td><code>null</code></td><td>Ключ приложения, если его требует шлюз (заголовок <code>X-Api-Key</code>)</td></tr>
+    <tr><td><code>clientUuid</code></td><td><code>null</code></td><td>Сохранённый <code>result.clientUuid</code> (раздел 3, п. 3)</td></tr>
+    <tr><td><code>transport</code></td><td>Android <code>TCP</code>, iOS и веб <code>WEBSOCKET</code></td><td>Не менять; шифрование включает сервер</td></tr>
+    <tr><td><code>threads</code>, <code>durationSec</code></td><td>от сервера</td><td>Не задавать: иначе результаты не сравнить с другими приложениями</td></tr>
+    <tr><td><code>tag</code></td><td><code>null</code></td><td>Метка приложения</td></tr>
+    <tr><td><code>networkType</code></td><td>Android и iOS <code>99</code> (Wi-Fi), веб <code>98</code></td><td>Код текущей сети (раздел 7); в вебе не задаётся</td></tr>
+    <tr><td><code>clientInfo</code></td><td>платформа (<code>Platform.clientInfo</code>)</td><td>Не менять; на iOS передавать <code>Platform.shared.clientInfo</code></td></tr>
+    <tr><td><code>measurementHost</code></td><td><code>null</code></td><td>Не задавать (только для отладки бэкенда)</td></tr>
+  </tbody>
+</table></div>
+
+<h3>События <code>RmbtEvent</code></h3>
+<p>Приходят в этом порядке:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Событие</th><th>Поля</th><th>Когда</th></tr></thead>
+  <tbody>
+    <tr><td><code>Server</code></td><td><code>name</code></td><td>Один раз, когда Control Server назначил сервер, до <code>INIT</code> (с 0.2.0)</td></tr>
+    <tr><td><code>Phase</code></td><td><code>phase</code>: <code>INIT</code>, <code>DOWN_PRETEST</code>, <code>PING</code>, <code>DOWNLOAD</code>, <code>UP_PRETEST</code>, <code>UPLOAD</code>, <code>SUBMIT</code></td><td>В начале каждого шага</td></tr>
+    <tr><td><code>Ping</code></td><td><code>fraction</code> (0..1], <code>medianMs</code></td><td>После каждого пинга; последний <code>medianMs</code> равен <code>result.pingMs</code> (с 0.2.0)</td></tr>
+    <tr><td><code>Progress</code></td><td><code>phase</code>, <code>fraction</code> 0..1, <code>mbps</code></td><td>Около 10 раз в секунду, пока передаются данные</td></tr>
+    <tr><td><code>Finished</code></td><td><code>result</code></td><td>Результат принят сервером</td></tr>
+    <tr><td><code>Failed</code></td><td><code>error</code></td><td>Тест не выполнен</td></tr>
+  </tbody>
+</table></div>
+<p>В Kotlin <code>when (event)</code> по <code>RmbtEvent</code> должен содержать <code>else</code> или все ветки: с 0.2.0 добавились <code>Server</code> и <code>Ping</code>, и в следующих версиях могут появиться новые события. В Swift события — классы <code>RmbtEventPhase</code>, <code>RmbtEventServer</code>, <code>RmbtEventPing</code>, <code>RmbtEventProgress</code> (разбор через <code>as?</code>).</p>
+
+<h3>Результат <code>RmbtResult</code></h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Поле</th><th>Значение</th></tr></thead>
+  <tbody>
+    <tr><td><code>downloadMbps</code>, <code>uploadMbps</code></td><td>Скорость, Мбит/с</td></tr>
+    <tr><td><code>pingMs</code></td><td>Медиана пинга по измерениям сервера, мс</td></tr>
+    <tr><td><code>serverName</code></td><td>Имя сервера измерений</td></tr>
+    <tr><td><code>clientUuid</code></td><td>Сохранить и передавать в следующих тестах</td></tr>
+    <tr><td><code>testUuid</code></td><td>Id теста на Control Server (для поддержки)</td></tr>
+    <tr><td><code>openTestUuid</code></td><td>Публичный id (<code>O…</code>) для ссылки на открытые данные; может быть <code>null</code></td></tr>
+  </tbody>
+</table></div>
+
+<h3>Ошибки</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Исключение</th><th>Причина</th><th>Что показать</th></tr></thead>
+  <tbody>
+    <tr><td><code>ControlServerException</code></td><td>Control Server вернул ошибку (текст сервера в <code>message</code>)</td><td>«Сервис временно недоступен» + повтор</td></tr>
+    <tr><td><code>RmbtException</code> и наследники (<code>ConnectionClosedException</code>, <code>UnexpectedMessageException</code>, <code>MalformedMessageException</code>)</td><td>Сервер измерений разорвал соединение или ответил не по протоколу</td><td>«Измерение прервалось» + повтор</td></tr>
+    <tr><td>Сетевые исключения платформы (тайм-аут, DNS, TLS)</td><td>Нет сети, сервер недоступен, неверный сертификат</td><td>«Нет соединения с сервером» + повтор</td></tr>
+    <tr><td><code>CancellationException</code> / <code>CancellationError</code></td><td>Тест отменён</td><td>Ничего, это не ошибка</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="s5">5. Требования по платформам</h2>
+<h3>Android</h3>
+<ul>
+  <li>Разрешения: <code>INTERNET</code> обязательно, <code>ACCESS_NETWORK_STATE</code> — для определения типа сети. <code>usesCleartextTraffic</code> не нужен: сервер по умолчанию работает по HTTPS.</li>
+  <li>Тест выполняется на <code>Dispatchers.Default</code>, события приходят в контексте того, кто собирает <code>Flow</code>. Собирать можно из <code>viewModelScope</code> на главном потоке: сетевых вызовов там не будет.</li>
+  <li>Тест ведёт ViewModel (или сервис/сессия, см. раздел 6), а не Activity или Composable: поворот экрана не должен перезапускать тест.</li>
+  <li>Kotlin 2.2 или новее (SDK собран Kotlin 2.3), Java 17.</li>
+  <li>Отдельные правила R8/ProGuard не нужны (SDK без рефлексии) — подтвердить прогоном release-сборки.</li>
+</ul>
+<h3>iOS</h3>
+<ul>
+  <li>Колбэки <code>onEvent</code> приходят на фоновом потоке. Состояние UI менять только на главном потоке (<code>DispatchQueue.main.async</code> или <code>@MainActor</code>), сохраняя порядок событий.</li>
+  <li><code>run</code> бросает ошибку в Swift как <code>Error</code>. Отмену <code>Task</code> связать с тестом: <code>withTaskCancellationHandler { … } onCancel: { client.cancel() }</code>.</li>
+  <li>Транспорт оставить <code>Platform.shared.defaultTransport</code> (WebSocket): TLS поверх TCP на iOS не поддерживается.</li>
+  <li>Из Swift не видны значения по умолчанию Kotlin: в <code>RmbtConfig(…)</code> передавать все поля (<code>nil</code> для <code>threads</code>, <code>durationSec</code>, <code>measurementHost</code>) или взять короткий <code>RmbtConfig(controlUrl:apiKey:)</code>.</li>
+  <li>iOS 16+, Xcode с Swift Concurrency.</li>
+</ul>
+<h3>Веб</h3>
+<ul>
+  <li>Запускать только в браузере, не при SSR (Nuxt — <code>onMounted</code> или <code>.client</code>-компонент).</li>
+  <li>Control Server принимает запросы только с разрешённых доменов (CORS, <code>CONTROL_ALLOWED_ORIGIN</code>). Сейчас разрешён только <code>https://speedtest.tojiktelecom.tj</code>: домен нового сайта нужно добавить на сервере до запуска, иначе запросы получат 403.</li>
+  <li>Страница по HTTPS работает с сервером измерений по <code>wss://</code>; у сервера по умолчанию это уже так.</li>
+</ul>
+
+<h2 id="s6">6. Фоновое выполнение</h2>
+<p>Ядро само в фоне не работает: если ОС усыпит или завершит процесс, тест оборвётся ошибкой. Если тест должен доходить до конца при свёрнутом приложении, это делает приложение. Автоматические замеры по расписанию, без действия пользователя, в это ТЗ не входят.</p>
+<h3>Android — обязательно, если тест должен идти в фоне</h3>
+<ol>
+  <li>Тест живёт в объекте на уровне процесса (например, сессия-синглтон), а не в ViewModel экрана. Экран только показывает его и после пересоздания видит тест там, где он есть, или его исход.</li>
+  <li>Процесс держит задача JobScheduler, запланированная в момент нажатия «Старт»: Android 14+ — user-initiated data transfer job (<code>setUserInitiated(true)</code>, разрешение <code>RUN_USER_INITIATED_JOBS</code>), Android 12–13 — <code>setExpedited(true)</code>, ниже — <code>setOverrideDeadline(0)</code>; всегда <code>setRequiredNetworkType(NETWORK_TYPE_ANY)</code>. Пока задача идёт, JobScheduler сам держит wake lock — свой <code>WAKE_LOCK</code> не нужен.</li>
+  <li><strong>Foreground service типа <code>dataSync</code> не использовать.</strong> Его нужно декларировать в Play Console с видео, а для передачи данных по запросу пользователя Google Play сам рекомендует user-initiated data transfer job (<a href="https://support.google.com/googleplay/android-developer/answer/13392821">источник</a>).</li>
+  <li>Уведомление (тихий канал): шаг, скорость, общий прогресс и кнопка «Отмена». На Android 14+ user-initiated job обязан вызвать <code>setNotification</code> сразу в <code>onStartJob</code>. Если тест закончился, когда экран закрыт, в уведомлении остаётся результат или ошибка; нажатие открывает результат. Обновлять уведомление не чаще раза в 500&nbsp;мс.</li>
+  <li><code>POST_NOTIFICATIONS</code> (Android 13+) запрашивать по нажатию «Старт», если не выдано. Без него тест так же идёт в фоне, просто без уведомления.</li>
+  <li><code>onStopJob</code>: если задачу остановил пользователь (<code>STOP_REASON_USER</code>, Диспетчер задач) — отменить тест; если система (например, пропала сеть) — тест доводится или падает сам.</li>
+</ol>
+<p>Готовая реализация, которую можно взять за основу, — <code>MeasurementSession</code> и <code>MeasurementJobService</code> в модуле <code>rmbt-sdk-ui</code>.</p>
+<h3>iOS</h3>
+<ul>
+  <li>После сворачивания iOS через несколько секунд приостанавливает приложение, соединения рвутся.</li>
+  <li>При уходе в фон во время теста вызвать <code>UIApplication.beginBackgroundTask</code>: это около 30&nbsp;с, чтобы довести тест. По истечении времени — <code>cancel()</code> и <code>endBackgroundTask</code>, при возврате показать «Тест прерван» и «Повторить».</li>
+  <li><code>BGProcessingTask</code> для теста по нажатию не подходит: время запуска выбирает система.</li>
+</ul>
+<p><strong>Веб</strong> — во вкладке в фоне тест может замедлиться или оборваться, особенно в мобильных браузерах. Такой обрыв обрабатывается как обычная ошибка с повтором.</p>
+
+<h2 id="s7">7. Тип сети</h2>
+<p>Приложение определяет сеть в момент старта и передаёт код в <code>networkType</code>; по нему сервер группирует статистику. Задача SDK — принять код, сам он сеть не определяет.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Сеть</th><th>Код</th></tr></thead>
+  <tbody>
+    <tr><td>Wi-Fi</td><td><code>99</code></td></tr>
+    <tr><td>Ethernet</td><td><code>106</code></td></tr>
+    <tr><td>Мобильная, технология известна</td><td>код Android <code>TelephonyManager.NETWORK_TYPE_*</code>: <code>13</code> LTE, <code>20</code> NR (5G SA), <code>19</code> LTE CA, 3G — <code>3</code>, <code>8</code>–<code>10</code>, <code>15</code>, 2G — <code>1</code>, <code>2</code>, <code>16</code></td></tr>
+    <tr><td>5G NSA (LTE + NR)</td><td><code>41</code></td></tr>
+    <tr><td>Мобильная, технология неизвестна</td><td><code>105</code></td></tr>
+    <tr><td>Другая или неизвестная (VPN и т. п.)</td><td><code>98</code></td></tr>
+  </tbody>
+</table></div>
+<p>Код <code>97</code> (CLI) Control Server отклоняет — не использовать.</p>
+<ul>
+  <li><strong>Android:</strong> тип — из <code>NetworkCapabilities</code> активной сети. Технология — из <code>TelephonyManager.dataNetworkType</code>, а он на Android 11+ требует <code>READ_PHONE_STATE</code>. Запрашивать это разрешение ради теста не нужно: без него передать <code>105</code>. 5G NSA виден только через <code>TelephonyDisplayInfo</code> (слушатель, Android 12+).</li>
+  <li><strong>iOS:</strong> тип — из <code>NWPathMonitor</code>, технология — из <code>CTTelephonyNetworkInfo.serviceCurrentRadioAccessTechnology</code> (без разрешений): LTE → <code>13</code>, NR → <code>20</code>, NRNSA → <code>41</code>, иначе <code>105</code>.</li>
+  <li><strong>Веб:</strong> не задаётся.</li>
+</ul>
+<p>Если сеть сменилась во время теста, он обычно обрывается ошибкой; код сети не пересчитывается.</p>
+
+<h2 id="s8">8. Безопасность, данные и политика магазинов</h2>
+<p><strong>TLS.</strong> С 0.2.0 SDK проверяет сертификат сервера измерений по системным центрам сертификации и имени хоста. В 0.1.x принимался любой сертификат, и Google Play может отклонить такое приложение как содержащее небезопасный <code>X509TrustManager</code> (<a href="https://support.google.com/faqs/answer/6346016">источник</a>). Поэтому для публикации — только 0.2.0 или новее. Свой <code>TrustManager</code> или <code>HostnameVerifier</code>, принимающий любой сертификат, в приложение не добавлять.</p>
+<h3>Что уходит на сервер</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Данные</th><th>Зачем</th></tr></thead>
+  <tbody>
+    <tr><td><code>clientUuid</code> — случайный id клиента, выданный сервером</td><td>Связать тесты одной установки</td></tr>
+    <tr><td>Платформа, тип клиента, язык, часовой пояс, время теста</td><td>Статистика</td></tr>
+    <tr><td>Скорости, байты, пинги, потоковые замеры, тип сети</td><td>Результат теста</td></tr>
+    <tr><td><code>tag</code>, <code>apiKey</code> (заголовок <code>X-Api-Key</code>)</td><td>Отличить приложение</td></tr>
+  </tbody>
+</table></div>
+<p>SDK не отправляет модель устройства, идентификаторы устройства и рекламы, геолокацию, номер телефона и данные пользователя. IP-адрес сервер видит, как при любом сетевом запросе.</p>
+<h3>Магазины</h3>
+<ul>
+  <li>Google Play, «Безопасность данных», и App Store, Privacy Nutrition Label: указать состав из таблицы выше. Вероятные категории — идентификатор (<code>clientUuid</code>) и данные о производительности; окончательно подтвердить с юристами.</li>
+  <li>Ради теста не запрашивать геолокацию и <code>READ_PHONE_STATE</code>: SDK они не нужны.</li>
+  <li>Android: фон — через JobScheduler, а не foreground service (раздел 6), тогда декларация типа foreground service в Play Console не нужна.</li>
+  <li>iOS: <code>beginBackgroundTask</code> не требует <code>UIBackgroundModes</code>.</li>
+</ul>
+<p><strong>Логи и ключи.</strong> <code>apiKey</code> зашит в приложение, поэтому секретом не является — это метка приложения для шлюза, а не авторизация. Всё равно не писать его в логи: <code>RmbtConfig.toString()</code> его уже скрывает.</p>
+
+<h2 id="s9">9. Приёмка</h2>
+<p>Проверяется на реальных устройствах с сервером Tojiktelecom: Android 10, 12 или 13, 14+; iOS 16 и последняя версия; для веба — Chrome и Safari, в том числе мобильные.</p>
+<ul class="check">
+  <li>Полный тест на Wi-Fi и на мобильной сети: видны все шаги, имя сервера на шаге подключения, пинг во время шага пинга, живая скорость на загрузке и передаче.</li>
+  <li>Результат на экране совпадает с тестом на сервере (по <code>testUuid</code>), в том числе <code>tag</code> и тип сети.</li>
+  <li>Второй и следующие тесты идут с сохранённым <code>clientUuid</code>, в том числе после перезапуска приложения.</li>
+  <li>Отмена на каждом шаге: нет результата и диалога ошибки, экран возвращается в исходное состояние.</li>
+  <li>10 тестов подряд (и с отменами) без роста числа потоков и памяти: клиент закрывается после каждого.</li>
+  <li>Нет сети при старте — понятное сообщение; сеть пропала во время теста — сообщение об ошибке и рабочий «Повторить».</li>
+  <li>Android: поворот экрана во время теста не перезапускает его.</li>
+  <li>Фон (если выбран): приложение свёрнуто и экран выключен — тест доходит до конца; на Android — и после смахивания из недавних, результат в уведомлении; «Отмена» в уведомлении останавливает тест.</li>
+  <li>iOS: фон дольше отведённого времени — при возврате «Тест прерван» и «Повторить», без падения.</li>
+  <li>Уведомления запрещены — тест работает, включая фон.</li>
+  <li>Код <code>networkType</code> на сервере соответствует сети устройства (Wi-Fi, LTE, 5G, без разрешения — <code>105</code>).</li>
+  <li>Release-сборка (R8, подписанная) проходит те же сценарии; в отчёте Play Console нет предупреждений о небезопасном <code>TrustManager</code>, и не нужна декларация foreground service от SDK.</li>
+  <li>Экран теста работает с TalkBack/VoiceOver (объявление смены шага) и при крупном шрифте; тексты локализованы.</li>
+</ul>
+
+<h2 id="s10">10. Открытые вопросы</h2>
+<ul class="check">
+  <li><strong>Выпуск 0.2.0.</strong> Опубликована только 0.1.2: в ней нет событий <code>Server</code>/<code>Ping</code>, а TLS принимает любой сертификат (риск отказа в Google Play). Когда и кто выпускает 0.2.0?</li>
+  <li><strong>Ключи <code>apiKey</code>.</strong> Нужен ли ключ каждому приложению и кто его выдаёт? Сейчас Control Server работает и без ключа.</li>
+  <li><strong>CORS для сайтов.</strong> Кто и по какому запросу добавляет новый домен в <code>CONTROL_ALLOWED_ORIGIN</code>?</li>
+  <li><strong>iOS в фоне.</strong> Хватает ли ~30&nbsp;с <code>beginBackgroundTask</code> на медленной мобильной сети? На Wi-Fi тест занимает 20–25&nbsp;с; нужен замер на 3G/LTE.</li>
+  <li><strong>«Безопасность данных».</strong> Подтвердить с юристами категории для Google Play и App Store (раздел 8).</li>
+</ul>
+
+</main>
+</body>
+</html>
