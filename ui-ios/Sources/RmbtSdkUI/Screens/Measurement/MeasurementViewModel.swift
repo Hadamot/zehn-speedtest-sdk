@@ -60,7 +60,8 @@ final class MeasurementViewModel: ObservableObject {
 
     private let engine: SpeedTestEngine
     private let store: TestRecordSink
-    private let locate: @MainActor () async -> GeoPoint?
+    private let locate: @MainActor () async -> LocationFix?
+    private let sendLocation: () -> Bool
     private let uptime: () -> TimeInterval
     private let now: () -> Date
     private var isRunning = false
@@ -68,7 +69,9 @@ final class MeasurementViewModel: ObservableObject {
 
     /// - Parameters:
     ///   - provider: the operator already known for `network` (the start screen's), shown until the server answers.
-    ///   - locate: the device location or nil, asked once while the test runs.
+    ///   - locate: the device location or nil, asked once while the test runs; sent with the test
+    ///     (`RmbtUiConfig.sendLocation`) and kept in the history.
+    ///   - sendLocation: whether the location goes to the Control Server, read when the test starts.
     ///   - uptime: monotonic clock for the progress by time, in seconds.
     ///   - now: wall clock for the stored test time.
     init(
@@ -76,7 +79,8 @@ final class MeasurementViewModel: ObservableObject {
         engine: SpeedTestEngine,
         store: TestRecordSink,
         provider: String? = nil,
-        locate: @escaping @MainActor () async -> GeoPoint? = { nil },
+        locate: @escaping @MainActor () async -> LocationFix? = { nil },
+        sendLocation: @escaping () -> Bool = { RmbtUI.config.sendLocation },
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         now: @escaping () -> Date = Date.init
     ) {
@@ -85,6 +89,7 @@ final class MeasurementViewModel: ObservableObject {
         self.store = store
         self.knownProvider = provider
         self.locate = locate
+        self.sendLocation = sendLocation
         self.uptime = uptime
         self.now = now
     }
@@ -98,14 +103,21 @@ final class MeasurementViewModel: ObservableObject {
         }
         state = MeasurementUiState(provider: knownProvider)
         enter(.connecting)
-        let location = Task { await locate() }
+        // Looked up next to the test: the core takes the fix once there is one, usually before the result.
+        let feed = LocationFeed()
+        let location = Task { [locate] () -> LocationFix? in
+            let fix = await locate()
+            feed.update(fix)
+            return fix
+        }
         defer { location.cancel() }
-        let settings = SpeedTestSettings.current(clientUuid: store.clientUuid, network: network)
+        var settings = SpeedTestSettings.current(clientUuid: store.clientUuid, network: network)
+        if sendLocation() { settings.location = feed }
         do {
             let result = try await engine.run(settings) { [weak self] event in self?.handle(event) }
             ticker?.cancel()
-            let point = await Self.value(of: location, waitingAtMost: Self.locationWait)
-            finish(with: result, location: point)
+            let fix = await LocationWait.value(of: location, waitingAtMost: Self.locationWait)
+            finish(with: result, location: fix?.point)
         } catch {
             ticker?.cancel()
             // Leaving the screen cancels the test; the core then fails with its own cancellation error.
@@ -162,23 +174,7 @@ final class MeasurementViewModel: ObservableObject {
 
     private func finish(with result: SpeedTestResult, location: GeoPoint?) {
         store.clientUuid = result.clientUuid
-        let record = TestRecord(
-            testUuid: result.testUuid,
-            openTestUuid: result.openTestUuid,
-            time: Int64((now().timeIntervalSince1970 * 1000).rounded()),
-            timezone: TimeZone.current.identifier,
-            download: result.downloadMbps,
-            upload: result.uploadMbps,
-            ping: result.pingMs,
-            server: result.serverName,
-            network: network.kind ?? .other,
-            // iOS gives apps neither the Wi-Fi nor the operator name: the network is named by the operator/ISP
-            // the Control Server resolved.
-            networkName: result.provider ?? state.provider,
-            signalLevel: nil,
-            location: location,
-            technology: network.technology
-        )
+        let record = TestRecord(result: result, network: network, time: now(), location: location, knownProvider: state.provider)
         store.add(record)
         state.step = .upload
         state.stepFraction = 1
@@ -189,8 +185,14 @@ final class MeasurementViewModel: ObservableObject {
         state.outcome = .finished(record)
     }
 
-    /// The test takes far longer than a location fix; a missing one never holds the result back for long.
-    private static func value(of task: Task<GeoPoint?, Never>, waitingAtMost seconds: TimeInterval) async -> GeoPoint? {
+    private static let tickNanos: UInt64 = 100_000_000
+    private static let timedProgressMax = 0.95
+    static let locationWait: TimeInterval = 3
+}
+
+/// The test takes far longer than a location fix; a missing one never holds the result back for long.
+enum LocationWait {
+    static func value(of task: Task<LocationFix?, Never>, waitingAtMost seconds: TimeInterval) async -> LocationFix? {
         let timeout = Task {
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             task.cancel()
@@ -198,8 +200,4 @@ final class MeasurementViewModel: ObservableObject {
         defer { timeout.cancel() }
         return await task.value
     }
-
-    private static let tickNanos: UInt64 = 100_000_000
-    private static let timedProgressMax = 0.95
-    static let locationWait: TimeInterval = 3
 }

@@ -25,7 +25,13 @@ final class LocationSource: NSObject {
         manager.requestWhenInUseAuthorization()
     }
 
-    func current() async -> GeoPoint? {
+    /// Whether a test without a screen (a background test) may ask: iOS gives a background app a location only
+    /// with "Always" access, which the SDK never asks for; the host app may hold it.
+    static var allowedInBackground: Bool {
+        CLLocationManager().authorizationStatus == .authorizedAlways
+    }
+
+    func current() async -> LocationFix? {
         await withTaskCancellationHandler {
             if manager.authorizationStatus == .notDetermined {
                 await withCheckedContinuation { authorizationWaiters.append($0) }
@@ -35,13 +41,7 @@ final class LocationSource: NSObject {
                 locationWaiters.append(continuation)
                 if locationWaiters.count == 1 { manager.requestLocation() }
             }
-            return location.map {
-                GeoPoint(
-                    lat: $0.coordinate.latitude,
-                    lon: $0.coordinate.longitude,
-                    accuracy: $0.horizontalAccuracy >= 0 ? $0.horizontalAccuracy : nil
-                )
-            }
+            return location.map(LocationFix.init)
         } onCancel: {
             Task { @MainActor in self.resumeAll(location: nil) }
         }
@@ -81,4 +81,79 @@ extension LocationSource: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in self.resumeAll(location: nil) }
     }
+}
+
+/// A location fix of a test: what the core sends to the Control Server (the fields of NetCheck) and the history's
+/// point.
+struct LocationFix: Equatable, Sendable {
+    var lat: Double
+    var lon: Double
+    var time: Date
+    /// Meters; nil when unknown.
+    var accuracy: Double?
+    var altitude: Double?
+    /// Direction of travel, degrees.
+    var bearing: Double?
+    /// Meters per second.
+    var speed: Double?
+    /// "gps" or "network", as NetCheck tells them apart.
+    var provider: String?
+
+    init(
+        lat: Double, lon: Double, time: Date, accuracy: Double? = nil, altitude: Double? = nil, bearing: Double? = nil,
+        speed: Double? = nil, provider: String? = nil
+    ) {
+        self.lat = lat
+        self.lon = lon
+        self.time = time
+        self.accuracy = accuracy
+        self.altitude = altitude
+        self.bearing = bearing
+        self.speed = speed
+        self.provider = provider
+    }
+
+    init(_ location: CLLocation) {
+        self.init(
+            lat: location.coordinate.latitude,
+            lon: location.coordinate.longitude,
+            time: location.timestamp,
+            accuracy: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
+            altitude: location.verticalAccuracy >= 0 ? location.altitude : nil,
+            bearing: location.course >= 0 ? location.course : nil,
+            speed: location.speed >= 0 ? location.speed : nil,
+            provider: Self.provider(verticalAccuracy: location.verticalAccuracy)
+        )
+    }
+
+    var point: GeoPoint { GeoPoint(lat: lat, lon: lon, accuracy: accuracy) }
+
+    /// iOS doesn't tell the source of a fix; as NetCheck does, a small vertical accuracy means satellites, Wi-Fi
+    /// and cell fixes report hundreds of meters or none.
+    static func provider(verticalAccuracy: CLLocationAccuracy) -> String {
+        verticalAccuracy > 0 && verticalAccuracy <= maxGpsVerticalAccuracy ? "gps" : "network"
+    }
+
+    static let maxGpsVerticalAccuracy: CLLocationAccuracy = 40
+}
+
+/// The latest fix of a running test: set on the main actor when the lookup ends, read by the core from its own
+/// thread before it requests the test and before it sends the result.
+final class LocationFeed: @unchecked Sendable, Equatable {
+    private let lock = NSLock()
+    private var fix: LocationFix?
+
+    var latest: LocationFix? {
+        lock.lock()
+        defer { lock.unlock() }
+        return fix
+    }
+
+    func update(_ fix: LocationFix?) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.fix = fix
+    }
+
+    static func == (lhs: LocationFeed, rhs: LocationFeed) -> Bool { lhs === rhs }
 }

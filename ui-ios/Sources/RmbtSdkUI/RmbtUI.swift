@@ -19,6 +19,10 @@ public struct RmbtUiConfig {
     /// Info.plist and the user hasn't decided yet; the test runs whatever the answer. With the permission the
     /// result shows where the test ran on a map. Turn off when the host app asks itself.
     public var requestLocationPermission: Bool
+    /// Sends the device's location with each test to the Control Server, as the NetCheck app does (the place of the
+    /// test on the server's map), whenever the user allowed the location; background tests only with "Always"
+    /// access, which the SDK never asks for. The history keeps the place of the test either way. Since 0.3.0.
+    public var sendLocation: Bool
 
     public init(
         controlUrl: String = RmbtConfig.companion.DEFAULT_CONTROL_URL,
@@ -26,7 +30,8 @@ public struct RmbtUiConfig {
         tag: String? = nil,
         appName: String? = nil,
         language: String? = nil,
-        requestLocationPermission: Bool = true
+        requestLocationPermission: Bool = true,
+        sendLocation: Bool = true
     ) {
         self.controlUrl = controlUrl
         self.apiKey = apiKey
@@ -34,6 +39,7 @@ public struct RmbtUiConfig {
         self.appName = appName
         self.language = language
         self.requestLocationPermission = requestLocationPermission
+        self.sendLocation = sendLocation
     }
 }
 
