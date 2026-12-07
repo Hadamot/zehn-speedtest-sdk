@@ -93,11 +93,13 @@ internal class MeasurementActivity : RmbtActivity() {
         val previous = rendered
         rendered = state
 
-        if (previous?.network != state.network) {
+        if (previous?.network != state.network || previous.provider != state.provider) {
             val network = state.network
             binding.networkName.text = when {
                 network.kind == NetworkKind.ETHERNET -> getString(R.string.rmbt_home_ethernet)
                 network.name != null -> network.name
+                // No Wi-Fi name (location permission) or operator name (SIM): the operator the server resolved.
+                state.provider != null -> state.provider
                 else -> networkKindLabel(network.kind, network.technology)
             }
             binding.technologyName.text = networkKindLabel(network.kind, network.technology)
