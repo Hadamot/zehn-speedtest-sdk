@@ -40,7 +40,12 @@ enum BackgroundSchedule {
             ? midnight.addingTimeInterval(TimeInterval(until * 60))
             : start.addingTimeInterval(TimeInterval(length * 60))
         let day = calendar.dateComponents([.year, .month, .day], from: date)
-        let dayKey = Int64((day.year ?? 0) * 10_000 + (day.month ?? 0) * 100 + (day.day ?? 0))
+        // Typed parts: in one expression the literals and `??` overload resolution exceed the type checker's
+        // time limit on Xcode 26 (archive build of the host app).
+        let year: Int = day.year ?? 0
+        let month: Int = day.month ?? 0
+        let dayOfMonth: Int = day.day ?? 0
+        let dayKey = Int64(year * 10_000 + month * 100 + dayOfMonth)
         return Slot(key: dayKey * 100 + Int64(index), start: start, end: end)
     }
 
