@@ -13,6 +13,8 @@ data class RmbtConfig(
     val networkType: Int = Platform.defaultNetworkType,
     val clientInfo: ClientInfo = Platform.clientInfo,
     val measurementHost: String? = null,
+    /** The device's location, sent with the test ([RmbtLocation]); null sends none. Since 0.3.0. */
+    val location: RmbtLocationSource? = null,
 ) {
     constructor() : this(DEFAULT_CONTROL_URL, apiKey = null)
 
@@ -22,7 +24,7 @@ data class RmbtConfig(
     override fun toString(): String =
         "RmbtConfig(controlUrl=$controlUrl, apiKey=${if (apiKey == null) "null" else "***"}, clientUuid=$clientUuid, " +
             "transport=$transport, threads=$threads, durationSec=$durationSec, tag=$tag, networkType=$networkType, " +
-            "clientInfo=$clientInfo, measurementHost=$measurementHost)"
+            "clientInfo=$clientInfo, measurementHost=$measurementHost, location=${if (location == null) "null" else "set"})"
 
     companion object {
         const val DEFAULT_CONTROL_URL = "https://speedtest.tojiktelecom.tj/RMBTControlServer"

@@ -107,14 +107,21 @@ class RmbtClient internal constructor(
 
     private suspend fun execute(onEvent: (RmbtEvent) -> Unit): RmbtResult {
         val clientUuid = config.clientUuid ?: control.register(null)
-        val ticket = control.requestTest(clientUuid, config.threads, config.tag, nowMillis()).parsed()
+        val requested = nowMillis()
+        val startFix = locate()
+        val ticket = control.requestTest(
+            clientUuid, config.threads, config.tag, requested, ResultMapper.testRequestLocation(startFix),
+        ).parsed()
         if (ticket.serverName.isNotBlank() || ticket.provider != null) {
             onEvent(RmbtEvent.Server(ticket.serverName, ticket.provider))
         }
         if (ticket.waitSec > 0) delay(ticket.waitSec * 1_000L)
         val measurement = MeasurementRunner(connector, clock, onEvent).run(TestPlan.params(config, ticket))
         onEvent(RmbtEvent.Phase(TestPhase.SUBMIT))
-        val result = ResultMapper.map(measurement, ticket, clientUuid, config.clientInfo, config.networkType, nowMillis(), config.tag)
+        val result = ResultMapper.map(
+            measurement, ticket, clientUuid, config.clientInfo, config.networkType, nowMillis(), config.tag,
+            locations = listOfNotNull(startFix, locate()), requestedMillis = requested,
+        )
         control.submitResult(result)
         return RmbtResult(
             testUuid = ticket.testUuid,
@@ -127,6 +134,9 @@ class RmbtClient internal constructor(
             provider = ticket.provider,
         )
     }
+
+    /** The host's latest fix; a failing source sends none rather than failing the test. */
+    private fun locate(): RmbtLocation? = config.location?.let { source -> runCatching { source.current() }.getOrNull() }
 
     @OptIn(ExperimentalTime::class)
     private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

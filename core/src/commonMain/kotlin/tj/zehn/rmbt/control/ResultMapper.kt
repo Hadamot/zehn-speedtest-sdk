@@ -1,10 +1,12 @@
 package tj.zehn.rmbt.control
 
+import tj.zehn.rmbt.RmbtLocation
 import tj.zehn.rmbt.measure.Sample
 import tj.zehn.rmbt.run.Measurement
 
 internal object ResultMapper {
     private const val DETAIL_INTERVAL_NANOS = 100_000_000L
+    private const val NANOS_PER_MILLI = 1_000_000L
 
     fun map(
         measurement: Measurement,
@@ -14,6 +16,8 @@ internal object ResultMapper {
         networkType: Int,
         timeMillis: Long,
         tag: String? = null,
+        locations: List<RmbtLocation> = emptyList(),
+        requestedMillis: Long = timeMillis,
     ): ResultRequest {
         val firstPing = measurement.pings.minOfOrNull { it.startNanos } ?: 0
         return ResultRequest(
@@ -39,6 +43,38 @@ internal object ResultMapper {
             pings = measurement.pings.map { PingBody(it.clientNanos, it.serverNanos, it.startNanos - firstPing) },
             speedDetail = details("download", measurement.downloadSamples) + details("upload", measurement.uploadSamples),
             tag = tag,
+            geoLocations = geoLocations(locations, requestedMillis),
+        )
+    }
+
+    /** The test's fixes once each, oldest first (the server keeps the last); null without one. */
+    fun geoLocations(locations: List<RmbtLocation>, requestedMillis: Long): List<GeoLocationBody>? =
+        locations.filter { it.isValid }.distinct().sortedBy { it.timeMillis }.map {
+            GeoLocationBody(
+                latitude = it.latitude,
+                longitude = it.longitude,
+                tstamp = it.timeMillis,
+                timeNs = (it.timeMillis - requestedMillis).coerceAtLeast(0) * NANOS_PER_MILLI,
+                accuracy = it.accuracy,
+                altitude = it.altitude,
+                bearing = it.bearing,
+                speed = it.speed,
+                provider = it.provider,
+                mock = it.mock,
+            )
+        }.ifEmpty { null }
+
+    /** `location` of `/testRequest`; null for a fix the server can't place. */
+    fun testRequestLocation(location: RmbtLocation?): TestRequestLocation? = location?.takeIf { it.isValid }?.let {
+        TestRequestLocation(
+            lat = it.latitude,
+            long = it.longitude,
+            time = it.timeMillis,
+            accuracy = it.accuracy,
+            altitude = it.altitude,
+            bearing = it.bearing,
+            speed = it.speed,
+            provider = it.provider,
         )
     }
 

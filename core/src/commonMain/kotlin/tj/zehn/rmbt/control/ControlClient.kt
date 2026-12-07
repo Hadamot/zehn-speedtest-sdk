@@ -44,7 +44,13 @@ internal class ControlClient(
         return response.settings.firstOrNull()?.uuid ?: throw ControlServerException(listOf("no client uuid"))
     }
 
-    suspend fun requestTest(clientUuid: String, threads: Int?, tag: String? = null, timeMillis: Long = 0): TestTicket {
+    suspend fun requestTest(
+        clientUuid: String,
+        threads: Int?,
+        tag: String? = null,
+        timeMillis: Long = 0,
+        location: TestRequestLocation? = null,
+    ): TestTicket {
         val request = TestRequest(
             uuid = clientUuid,
             type = client.type,
@@ -54,6 +60,7 @@ internal class ControlClient(
             timezone = client.timezone,
             threads = threads,
             tag = tag,
+            location = location,
         )
         val ticket: TestTicket = post("testRequest", request)
         return ticket.also { failOn(it.error) }
