@@ -39,29 +39,29 @@ struct BackgroundScheduleTests {
     }
 
     @Test func eachDeviceHasItsOwnMomentLeavingIOSTimeToBeLate() throws {
-        let slot = try #require(slot(8, 0))
-        let moments = (1...200).map { BackgroundSchedule.plannedTime(slot, seed: UInt64($0) &* 7919) }
+        let morning = try #require(slot(8, 0))
+        let moments = (1...200).map { BackgroundSchedule.plannedTime(morning, seed: UInt64($0) &* 7919) }
 
-        #expect(moments.allSatisfy { $0 >= slot.start && $0 < slot.end.addingTimeInterval(-BackgroundSchedule.lateness) })
+        #expect(moments.allSatisfy { $0 >= morning.start && $0 < morning.end.addingTimeInterval(-BackgroundSchedule.lateness) })
         #expect(Set(moments).count > 190)
-        #expect(moments.contains { $0.timeIntervalSince(slot.start) > 3 * 3600 })
-        #expect(BackgroundSchedule.plannedTime(slot, seed: 7919) == moments[0])
+        #expect(moments.contains { $0.timeIntervalSince(morning.start) > 3 * 3600 })
+        #expect(BackgroundSchedule.plannedTime(morning, seed: 7919) == moments[0])
     }
 
     @Test func aCheckSaysWhyItDoesntTest() throws {
-        let slot = try #require(slot(8, 0))
-        let moment = BackgroundSchedule.plannedTime(slot, seed: seed)
+        let morning = try #require(slot(8, 0))
+        let moment = BackgroundSchedule.plannedTime(morning, seed: seed)
         func check(_ now: Date, doneUpTo: Int64 = 0, wake: Bool = false) -> BackgroundSchedule.Decision {
             BackgroundSchedule.check(now: now, config: config, calendar: calendar, seed: seed, doneUpTo: doneUpTo, wake: wake)
         }
 
         #expect(check(at(6, 0)) == .outsideHours)
-        #expect(check(slot.start) == .waiting(slot, until: moment))
-        #expect(check(moment) == .due(slot))
-        #expect(check(moment, doneUpTo: slot.key) == .alreadyTested(slot))
-        #expect(check(slot.start, wake: true) == .due(slot))
+        #expect(check(morning.start) == .waiting(morning, until: moment))
+        #expect(check(moment) == .due(morning))
+        #expect(check(moment, doneUpTo: morning.key) == .alreadyTested(morning))
+        #expect(check(morning.start, wake: true) == .due(morning))
         #expect(check(at(6, 0), wake: true) == .outsideHours)
-        #expect(BackgroundSchedule.describe(slot, calendar: calendar) == "08:00–13:00")
+        #expect(BackgroundSchedule.describe(morning, calendar: calendar) == "08:00–13:00")
     }
 
     @Test func asksForTheMomentOfTheNextPartToTest() throws {
