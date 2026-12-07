@@ -155,11 +155,33 @@ struct HistoryStoreTests {
     }
 }
 
+@MainActor
+struct OperatorNameTests {
+    @Test func theResultShowsTheGenerationOverTheOperator() {
+        let record = TestRecord.sample("a", networkName: "Tcell")
+        #expect(record.networkDisplayName == "Tcell")
+        #expect(record.networkCardKind == "4G")
+    }
+
+    @Test func withoutAnOperatorTheGenerationIsTheName() {
+        let record = TestRecord.sample("a")
+        #expect(record.networkDisplayName == "4G")
+        #expect(record.networkCardKind == record.networkKindLabel)
+    }
+
+    @Test func theSharedResultNamesTheOperator() {
+        RmbtUI.configure(RmbtUiConfig(language: "en"))
+        defer { RmbtUI.configure(RmbtUiConfig()) }
+        #expect(ResultShareText.text(for: .sample("a", networkName: "Tcell")).contains(": 4G · Tcell\n"))
+        #expect(ResultShareText.text(for: .sample("a")).contains(": 4G\n"))
+    }
+}
+
 extension TestRecord {
-    static func sample(_ uuid: String, download: Double = 45) -> TestRecord {
+    static func sample(_ uuid: String, download: Double = 45, networkName: String? = nil) -> TestRecord {
         TestRecord(
             testUuid: uuid, openTestUuid: nil, time: 1_764_150_000_000, timezone: "Asia/Dushanbe",
-            download: download, upload: 12, ping: 18, server: "Dushanbe", network: .cellular, networkName: nil,
+            download: download, upload: 12, ping: 18, server: "Dushanbe", network: .cellular, networkName: networkName,
             signalLevel: nil, location: nil, technology: "4G"
         )
     }

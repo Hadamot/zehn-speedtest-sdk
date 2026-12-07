@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withContext
 import tj.zehn.rmbt.control.ControlClient
 import tj.zehn.rmbt.control.ResultMapper
 import tj.zehn.rmbt.measure.Clock
@@ -83,6 +84,15 @@ class RmbtClient internal constructor(
         else -> error("measurement ended without result")
     }
 
+    /**
+     * The operator/ISP the Control Server resolves from this device's IP (`/ip`), e.g. "Tcell", or null when it
+     * doesn't know it: the test's [RmbtEvent.Server.provider], before a test, e.g. for a start screen. iOS doesn't
+     * tell apps the carrier name (since iOS 16.4). Uses [RmbtConfig.clientUuid] when set; registers no client.
+     * Since 0.3.0.
+     */
+    @Throws(Throwable::class)
+    suspend fun provider(): String? = withContext(Dispatchers.Default) { control.provider(config.clientUuid) }
+
     fun cancel() {
         active.load()?.cancel()
     }
@@ -98,7 +108,9 @@ class RmbtClient internal constructor(
     private suspend fun execute(onEvent: (RmbtEvent) -> Unit): RmbtResult {
         val clientUuid = config.clientUuid ?: control.register(null)
         val ticket = control.requestTest(clientUuid, config.threads, config.tag, nowMillis()).parsed()
-        if (ticket.serverName.isNotBlank()) onEvent(RmbtEvent.Server(ticket.serverName))
+        if (ticket.serverName.isNotBlank() || ticket.provider != null) {
+            onEvent(RmbtEvent.Server(ticket.serverName, ticket.provider))
+        }
         if (ticket.waitSec > 0) delay(ticket.waitSec * 1_000L)
         val measurement = MeasurementRunner(connector, clock, onEvent).run(TestPlan.params(config, ticket))
         onEvent(RmbtEvent.Phase(TestPhase.SUBMIT))
@@ -112,6 +124,7 @@ class RmbtClient internal constructor(
             uploadMbps = measurement.upload.mbps,
             pingMs = measurement.pings.medianServerNanos() / 1e6,
             serverName = ticket.serverName,
+            provider = ticket.provider,
         )
     }
 

@@ -18,6 +18,60 @@ struct MeasurementViewModelTests {
         #expect(engine.settings?.networkType == 99)
     }
 
+    @Test func sendsTheScreensLanguageToTheCore() async {
+        RmbtUI.configure(RmbtUiConfig(language: "tg"))
+        defer { RmbtUI.configure(RmbtUiConfig()) }
+        let engine = FakeEngine(result: .success(.sample))
+        let viewModel = MeasurementViewModel(network: wifi, engine: engine, store: FakeSink(clientUuid: nil))
+
+        await viewModel.run()
+
+        #expect(engine.settings?.language == "tg")
+    }
+
+    @Test func namesTheNetworkByTheOperatorTheServerResolved() async throws {
+        var result = SpeedTestResult.sample
+        result.provider = "Tcell"
+        let engine = FakeEngine(result: .success(result))
+        var shown: String?
+        engine.events = [.provider("Tcell")]
+        let store = FakeSink(clientUuid: nil)
+        let viewModel = MeasurementViewModel(network: wifi, engine: engine, store: store)
+        engine.afterEvent = { shown = viewModel.state.provider }
+
+        await viewModel.run()
+
+        #expect(shown == "Tcell")
+        #expect(try #require(store.records.first).networkName == "Tcell")
+    }
+
+    @Test func showsTheStartScreensOperatorUntilTheServerAnswers() async {
+        let engine = FakeEngine(result: .success(.sample))
+        var before: String?
+        var after: String?
+        engine.events = [.phase(.initializing), .provider("Tcell")]
+        let viewModel = MeasurementViewModel(network: wifi, engine: engine, store: FakeSink(clientUuid: nil), provider: "Babilon-M")
+        var seen = 0
+        engine.afterEvent = {
+            seen += 1
+            if seen == 1 { before = viewModel.state.provider } else { after = viewModel.state.provider }
+        }
+
+        await viewModel.run()
+
+        #expect(before == "Babilon-M")
+        #expect(after == "Tcell")
+    }
+
+    @Test func withoutAnOperatorTheNetworkHasNoName() async throws {
+        let store = FakeSink(clientUuid: nil)
+        let viewModel = MeasurementViewModel(network: wifi, engine: FakeEngine(result: .success(.sample)), store: store)
+
+        await viewModel.run()
+
+        #expect(try #require(store.records.first).networkName == nil)
+    }
+
     @Test func storesTheFinishedTestAndTheAssignedClient() async throws {
         let engine = FakeEngine(result: .success(.sample))
         let store = FakeSink(clientUuid: nil)
@@ -173,4 +227,85 @@ private extension SpeedTestResult {
         testUuid: "test-1", openTestUuid: "O-1", clientUuid: "assigned-client",
         downloadMbps: 45.2, uploadMbps: 12.1, pingMs: 18, serverName: "Dushanbe"
     )
+}
+
+@MainActor
+struct OperatorSourceTests {
+
+    private let wifi = NetworkState(isConnected: true, kind: .wifi)
+    private let cellular = NetworkState(isConnected: true, kind: .cellular, technology: "4G")
+
+    @Test func namesTheNetworkOfTheKindItWasResolvedOn() async {
+        let lookup = FakeLookup(answers: [.success("Tcell")])
+        let source = OperatorSource(lookup: lookup)
+
+        await source.refresh(for: cellular, clientUuid: "c-1")
+
+        #expect(source.name(for: cellular) == "Tcell")
+        #expect(source.name(for: wifi) == nil)
+        #expect(source.name(for: .offline) == nil)
+        #expect(lookup.settings.first?.clientUuid == "c-1")
+    }
+
+    @Test func anotherKindOfNetworkDropsTheOperatorAtOnce() async {
+        let lookup = FakeLookup(answers: [.success("Tcell"), .success("Babilon-M")])
+        let source = OperatorSource(lookup: lookup)
+        await source.refresh(for: cellular, clientUuid: nil)
+        var duringLookup: OperatorSource.Known?
+        lookup.onCall = { duringLookup = source.known }
+
+        await source.refresh(for: wifi, clientUuid: nil)
+
+        #expect(duringLookup == nil)
+        #expect(source.name(for: wifi) == "Babilon-M")
+    }
+
+    @Test func aFailedOrEmptyLookupLeavesNoOperator() async {
+        let lookup = FakeLookup(answers: [.success("Tcell"), .failure(URLError(.notConnectedToInternet)), .success("Tcell"), .success(nil)])
+        let source = OperatorSource(lookup: lookup)
+
+        await source.refresh(for: cellular, clientUuid: nil)
+        await source.refresh(for: cellular, clientUuid: nil)
+        #expect(source.name(for: cellular) == nil)
+
+        await source.refresh(for: cellular, clientUuid: nil)
+        await source.refresh(for: cellular, clientUuid: nil)
+        #expect(source.name(for: cellular) == nil)
+    }
+
+    @Test func ethernetAndOfflineAskNothing() async {
+        let lookup = FakeLookup(answers: [])
+        let source = OperatorSource(lookup: lookup)
+
+        await source.refresh(for: NetworkState(isConnected: true, kind: .ethernet), clientUuid: nil)
+        await source.refresh(for: .offline, clientUuid: nil)
+
+        #expect(lookup.settings.isEmpty)
+    }
+
+    @Test func remembersTheOperatorOfAFinishedTest() {
+        let source = OperatorSource(lookup: FakeLookup(answers: []))
+
+        source.remember("Tcell", on: cellular)
+        source.remember(nil, on: cellular)
+
+        #expect(source.name(for: cellular) == "Tcell")
+    }
+}
+
+@MainActor
+private final class FakeLookup: OperatorLookup {
+    var answers: [Result<String?, Error>]
+    var onCall: () -> Void = {}
+    private(set) var settings: [SpeedTestSettings] = []
+
+    init(answers: [Result<String?, Error>]) {
+        self.answers = answers
+    }
+
+    func provider(_ settings: SpeedTestSettings) async throws -> String? {
+        self.settings.append(settings)
+        onCall()
+        return try answers.removeFirst().get()
+    }
 }

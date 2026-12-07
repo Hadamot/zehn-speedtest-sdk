@@ -54,6 +54,30 @@ class ControlClientTest {
     }
 
     @Test
+    fun requestTestKeepsTheProviderAndDropsABlankOne() = runTest {
+        val ticket = """{"test_uuid":"t-1","test_token":"t-1_1_x","test_server_address":"h","test_server_port":1,
+            "provider":"PROVIDER","error":[]}"""
+
+        assertEquals("Tcell", client(ticket.replace("PROVIDER", " Tcell ")).requestTest("c-1", threads = null).parsed().provider)
+        assertEquals(null, client(ticket.replace("PROVIDER", "  ")).requestTest("c-1", threads = null).parsed().provider)
+    }
+
+    @Test
+    fun providerAsksTheIpCheckWithTheClient() = runTest {
+        val provider = client("""{"ip":"10.230.1.5","v":"4","provider":" Tcell "}""").provider("c-1")
+
+        assertEquals("Tcell", provider)
+        assertEquals("http://control/RMBTControlServer/ip", requests.single().url.toString())
+        assertTrue(requests.single().json().contains("\"uuid\":\"c-1\""), requests.single().json())
+    }
+
+    @Test
+    fun providerIsNullWhenTheServerDoesNotKnowIt() = runTest {
+        assertEquals(null, client("""{"ip":"10.230.1.5","v":"4"}""").provider(null))
+        assertEquals(null, client("""{"ip":"10.230.1.5","provider":" "}""").provider(null))
+    }
+
+    @Test
     fun sendsApiKeyHeaderWhenConfigured() = runTest {
         client("""{"settings":[{"uuid":"c-1"}]}""", apiKey = "secret").register(null)
 

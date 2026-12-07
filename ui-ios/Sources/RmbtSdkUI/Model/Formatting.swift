@@ -89,7 +89,9 @@ enum ResultShareText {
     static func text(for record: TestRecord, appName: String = L10n.appName, locale: Locale = L10n.locale) -> String {
         let time = HistoryTimeFormat.fixed("dd.MM.yyyy, HH:mm", record.timeZone).string(from: record.date)
         var lines = ["📊 " + L10n.tr("share.title", appName), "📅 " + time]
-        lines.append("🌐 " + L10n.tr("share.network") + ": " + record.networkTitle)
+        // "4G · Tcell": the operator the server resolved, when it is known (open-rmbt-ios `ResultShare`).
+        let network = [record.networkTitle, record.networkName].compactMap { $0 }.joined(separator: " · ")
+        lines.append("🌐 " + L10n.tr("share.network") + ": " + network)
         lines.append("")
         let speedUnit = L10n.tr("unit.speed")
         lines.append("⬇️ " + L10n.tr("metric.download") + ": "

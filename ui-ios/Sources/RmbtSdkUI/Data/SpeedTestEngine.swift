@@ -15,12 +15,33 @@ struct SpeedTestSettings: Equatable {
     var clientUuid: String?
     var tag: String?
     var networkType: Int32
+    /// Language sent to the Control Server ("tg"): the screens' language, so its texts follow the host app's pick.
+    var language: String
+}
+
+extension SpeedTestSettings {
+    /// The settings of a test (or an operator lookup) now: the configured server, the screens' language.
+    @MainActor
+    static func current(clientUuid: String?, network: NetworkState) -> SpeedTestSettings {
+        let config = RmbtUI.config
+        return SpeedTestSettings(
+            controlUrl: config.controlUrl,
+            apiKey: config.apiKey,
+            clientUuid: clientUuid,
+            tag: config.tag,
+            networkType: (network.kind ?? .other).rmbtNetworkType,
+            language: L10n.languageCode
+        )
+    }
 }
 
 enum SpeedTestEvent: Equatable {
     case phase(SpeedTestPhase)
     /// `fraction` of the running download or upload, its live speed.
     case progress(SpeedTestPhase, fraction: Double, mbps: Double)
+    /// The operator/ISP the Control Server resolved from the client's IP ("Tcell"), before the measurement. iOS
+    /// doesn't tell apps the carrier name (`CTCarrier` returns "--" since iOS 16.4), so this is the only one.
+    case provider(String)
 }
 
 struct SpeedTestResult: Equatable {
@@ -31,6 +52,8 @@ struct SpeedTestResult: Equatable {
     var uploadMbps: Double
     var pingMs: Double
     var serverName: String
+    /// The operator/ISP the Control Server resolved from the client's IP; nil when it doesn't know it.
+    var provider: String? = nil
 }
 
 /// The SDK core (`RmbtClient`). Its callbacks arrive on a background thread; they are moved to the main
@@ -39,19 +62,7 @@ struct SpeedTestResult: Equatable {
 struct KmpSpeedTestEngine: SpeedTestEngine {
 
     func run(_ settings: SpeedTestSettings, onEvent: @escaping @MainActor (SpeedTestEvent) -> Void) async throws -> SpeedTestResult {
-        let client = RmbtClient(config: RmbtConfig(
-            controlUrl: settings.controlUrl,
-            apiKey: settings.apiKey,
-            clientUuid: settings.clientUuid,
-            // WebSocket on iOS: the core can't do TLS over TCP sockets on Kotlin/Native.
-            transport: Platform.shared.defaultTransport,
-            threads: nil,
-            durationSec: nil,
-            tag: settings.tag,
-            networkType: settings.networkType,
-            clientInfo: Platform.shared.clientInfo,
-            measurementHost: nil
-        ))
+        let client = Self.client(for: settings)
         // A client per test, closed with it: it owns the sockets' selector and an HTTP client.
         defer { client.close() }
         return try await withTaskCancellationHandler {
@@ -73,12 +84,39 @@ struct KmpSpeedTestEngine: SpeedTestEngine {
         }
     }
 
+    private static func client(for settings: SpeedTestSettings) -> RmbtClient {
+        // Read per call: the core's platform info is the system language, the screens may be in another one.
+        let platformInfo = Platform.shared.clientInfo
+        let clientInfo = ClientInfo(
+            platform: platformInfo.platform,
+            type: platformInfo.type,
+            language: settings.language,
+            timezone: platformInfo.timezone
+        )
+        return RmbtClient(config: RmbtConfig(
+            controlUrl: settings.controlUrl,
+            apiKey: settings.apiKey,
+            clientUuid: settings.clientUuid,
+            // WebSocket on iOS: the core can't do TLS over TCP sockets on Kotlin/Native.
+            transport: Platform.shared.defaultTransport,
+            threads: nil,
+            durationSec: nil,
+            tag: settings.tag,
+            networkType: settings.networkType,
+            clientInfo: clientInfo,
+            measurementHost: nil
+        ))
+    }
+
     private nonisolated static func map(_ event: RmbtEvent) -> SpeedTestEvent? {
         if let event = event as? RmbtEventPhase, let phase = SpeedTestPhase(rawValue: event.phase.name) {
             return .phase(phase)
         }
         if let event = event as? RmbtEventProgress, let phase = SpeedTestPhase(rawValue: event.phase.name) {
             return .progress(phase, fraction: event.fraction, mbps: event.mbps)
+        }
+        if let event = event as? RmbtEventServer, let provider = event.provider {
+            return .provider(provider)
         }
         // Finished and Failed come as the result or the error of `run`.
         return nil
@@ -92,7 +130,21 @@ struct KmpSpeedTestEngine: SpeedTestEngine {
             downloadMbps: result.downloadMbps,
             uploadMbps: result.uploadMbps,
             pingMs: result.pingMs,
-            serverName: result.serverName
+            serverName: result.serverName,
+            provider: result.provider
         )
+    }
+}
+
+extension KmpSpeedTestEngine: OperatorLookup {
+    func provider(_ settings: SpeedTestSettings) async throws -> String? {
+        let client = Self.client(for: settings)
+        defer { client.close() }
+        return try await withCheckedThrowingContinuation { continuation in
+            client.provider { provider, error in
+                let outcome: Result<String?, Error> = error.map { .failure($0) } ?? .success(provider)
+                DispatchQueue.main.async { continuation.resume(with: outcome) }
+            }
+        }
     }
 }

@@ -18,6 +18,8 @@ internal data class TestTicket(
     @SerialName("test_numpings") val pings: String = "10",
     @SerialName("test_wait") val waitSec: Int = 0,
     @SerialName("open_test_uuid") val openTestUuid: String? = null,
+    /** Operator/ISP the Control Server resolved from the client's IP (ASN, IP prefix), e.g. "Tcell". */
+    val provider: String? = null,
     val error: List<String> = emptyList(),
 ) {
     data class Parsed(
@@ -33,6 +35,7 @@ internal data class TestTicket(
         val pings: Int,
         val waitSec: Int,
         val openTestUuid: String? = null,
+        val provider: String? = null,
     )
 
     fun parsed(): Parsed {
@@ -59,5 +62,6 @@ internal data class TestTicket(
         pings = number("test_numpings", pings),
         waitSec = waitSec,
         openTestUuid = openTestUuid,
+        provider = provider?.trim()?.takeIf { it.isNotEmpty() },
     )
 }

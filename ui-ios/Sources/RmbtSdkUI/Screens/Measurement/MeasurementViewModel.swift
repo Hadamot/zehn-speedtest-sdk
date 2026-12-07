@@ -23,6 +23,8 @@ struct MeasurementUiState: Equatable {
     var uploadMbps: Double?
     /// The core reports the ping only with the result.
     var pingMs: Double?
+    /// The operator/ISP the Control Server resolved from the client's IP, once it has answered.
+    var provider: String?
     var chart: [SpeedPoint] = []
     var outcome: MeasurementOutcome?
 
@@ -53,6 +55,8 @@ final class MeasurementViewModel: ObservableObject {
 
     /// The network when the test started; stored with the test.
     let network: NetworkState
+    /// The operator the start screen knew for this network, shown until the Control Server answers.
+    private let knownProvider: String?
 
     private let engine: SpeedTestEngine
     private let store: TestRecordSink
@@ -63,6 +67,7 @@ final class MeasurementViewModel: ObservableObject {
     private var ticker: Task<Void, Never>?
 
     /// - Parameters:
+    ///   - provider: the operator already known for `network` (the start screen's), shown until the server answers.
     ///   - locate: the device location or nil, asked once while the test runs.
     ///   - uptime: monotonic clock for the progress by time, in seconds.
     ///   - now: wall clock for the stored test time.
@@ -70,6 +75,7 @@ final class MeasurementViewModel: ObservableObject {
         network: NetworkState,
         engine: SpeedTestEngine,
         store: TestRecordSink,
+        provider: String? = nil,
         locate: @escaping @MainActor () async -> GeoPoint? = { nil },
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         now: @escaping () -> Date = Date.init
@@ -77,6 +83,7 @@ final class MeasurementViewModel: ObservableObject {
         self.network = network
         self.engine = engine
         self.store = store
+        self.knownProvider = provider
         self.locate = locate
         self.uptime = uptime
         self.now = now
@@ -89,18 +96,11 @@ final class MeasurementViewModel: ObservableObject {
             isRunning = false
             ticker?.cancel()
         }
-        state = MeasurementUiState()
+        state = MeasurementUiState(provider: knownProvider)
         enter(.connecting)
         let location = Task { await locate() }
         defer { location.cancel() }
-        let config = RmbtUI.config
-        let settings = SpeedTestSettings(
-            controlUrl: config.controlUrl,
-            apiKey: config.apiKey,
-            clientUuid: store.clientUuid,
-            tag: config.tag,
-            networkType: (network.kind ?? .other).rmbtNetworkType
-        )
+        let settings = SpeedTestSettings.current(clientUuid: store.clientUuid, network: network)
         do {
             let result = try await engine.run(settings) { [weak self] event in self?.handle(event) }
             ticker?.cancel()
@@ -136,6 +136,8 @@ final class MeasurementViewModel: ObservableObject {
             state.liveMbps = mbps
             if phase == .download { state.downloadMbps = mbps } else { state.uploadMbps = mbps }
             state.chart.append(SpeedPoint(fraction: state.stepFraction, mbps: mbps))
+        case .provider(let provider):
+            state.provider = provider
         }
     }
 
@@ -170,7 +172,9 @@ final class MeasurementViewModel: ObservableObject {
             ping: result.pingMs,
             server: result.serverName,
             network: network.kind ?? .other,
-            networkName: nil,
+            // iOS gives apps neither the Wi-Fi nor the operator name: the network is named by the operator/ISP
+            // the Control Server resolved.
+            networkName: result.provider ?? state.provider,
             signalLevel: nil,
             location: location,
             technology: network.technology

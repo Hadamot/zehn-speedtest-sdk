@@ -20,6 +20,7 @@ import tj.zehn.rmbt.RmbtConfig
 import tj.zehn.rmbt.RmbtEvent
 import tj.zehn.rmbt.RmbtResult
 import tj.zehn.rmbt.TestPhase
+import tj.zehn.rmbt.control.ClientInfo
 import tj.zehn.rmbt.ui.RmbtUi
 import tj.zehn.rmbt.ui.RmbtUiConfig
 import tj.zehn.rmbt.ui.data.NetworkState
@@ -112,6 +113,38 @@ class MeasurementControllerTest {
     }
 
     @Test
+    fun `the operator the server resolved is shown with the server`() = runTest {
+        val controller = newController()
+        runCurrent()
+        assertNull(controller.uiState.value.provider)
+
+        send(RmbtEvent.Server("", provider = "Tcell"))
+
+        assertNull(controller.uiState.value.serverName)
+        assertEquals("Tcell", controller.uiState.value.provider)
+        controller.cancel()
+    }
+
+    @Test
+    fun `a network without its own name is stored with the operator the server resolved`() = runTest {
+        newController(network = wifi.copy(name = null))
+        runCurrent()
+
+        send(RmbtEvent.Finished(RESULT.copy(provider = "Tcell")))
+
+        assertEquals("Tcell", store.records.single().networkName)
+    }
+
+    @Test
+    fun `the test sends the language read when it starts`() = runTest {
+        val controller = newController(clientInfo = { ClientInfo(language = "tg") })
+        runCurrent()
+
+        assertEquals("tg", startedWith!!.clientInfo.language)
+        controller.cancel()
+    }
+
+    @Test
     fun `each ping moves the progress and shows the median so far`() = runTest {
         val controller = newController()
         runCurrent()
@@ -191,7 +224,7 @@ class MeasurementControllerTest {
         val controller = newController()
         runCurrent()
 
-        send(RmbtEvent.Finished(RESULT))
+        send(RmbtEvent.Finished(RESULT.copy(provider = "Tcell")))
 
         assertEquals(MeasurementOutcome.Finished("test-1"), controller.outcome.value)
         val state = controller.uiState.value
@@ -332,16 +365,21 @@ class MeasurementControllerTest {
         assertTrue(controller.outcome.value is MeasurementOutcome.Failed)
     }
 
-    private fun TestScope.newController(locate: suspend () -> GeoPoint? = { null }) = MeasurementController(
+    private fun TestScope.newController(
+        locate: suspend () -> GeoPoint? = { null },
+        network: NetworkState = wifi,
+        clientInfo: () -> ClientInfo = { ClientInfo() },
+    ) = MeasurementController(
         // Cancelled when the test ends, as the session's scope is when the outcome has been shown.
         scope = backgroundScope,
         store = store,
-        startNetwork = wifi,
+        startNetwork = network,
         startTest = { config ->
             startedWith = config
             events.receiveAsFlow()
         },
         locate = locate,
+        clientInfo = clientInfo,
         elapsedRealtime = { testScheduler.currentTime },
         now = { NOW },
     )

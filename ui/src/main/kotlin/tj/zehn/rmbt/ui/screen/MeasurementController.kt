@@ -17,11 +17,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import tj.zehn.rmbt.Platform
 import tj.zehn.rmbt.RmbtClient
 import tj.zehn.rmbt.RmbtConfig
 import tj.zehn.rmbt.RmbtEvent
 import tj.zehn.rmbt.RmbtResult
 import tj.zehn.rmbt.TestPhase
+import tj.zehn.rmbt.control.ClientInfo
 import tj.zehn.rmbt.ui.RmbtUi
 import tj.zehn.rmbt.ui.data.FusedLocationSource
 import tj.zehn.rmbt.ui.data.HistoryStore
@@ -33,6 +35,7 @@ import tj.zehn.rmbt.ui.model.MeasurementState
 import tj.zehn.rmbt.ui.model.NetworkKind
 import tj.zehn.rmbt.ui.model.TestRecord
 import tj.zehn.rmbt.ui.view.SpeedPoint
+import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -51,6 +54,8 @@ internal data class MeasurementUiState(
     val pingNanos: Long = 0,
     /** The measurement server, once the Control Server has picked it. */
     val serverName: String? = null,
+    /** The operator/ISP the Control Server resolved from the client's IP, once it has answered; null when unknown. */
+    val provider: String? = null,
     /** Live speed points of the running download or upload, for the chart. */
     val chart: List<SpeedPoint> = emptyList(),
 )
@@ -73,6 +78,8 @@ internal sealed interface MeasurementOutcome {
  * @param scope where the test runs; the main thread, as the state is read there.
  * @param startTest starts the test with the given settings, [RmbtClient.start] by default.
  * @param locate the device location, or null when it is not available; asked once, while the test runs.
+ * @param clientInfo what the test tells the Control Server about the app, read when the test starts: the
+ *   language the screens are in now, so the server's texts follow a language picked while the app runs.
  * @param elapsedRealtime monotonic clock for the progress by time, in ms.
  * @param now wall clock for the stored test time, in ms.
  */
@@ -82,6 +89,7 @@ internal class MeasurementController internal constructor(
     private val startNetwork: NetworkState,
     private val startTest: (RmbtConfig) -> Flow<RmbtEvent>,
     private val locate: suspend () -> GeoPoint? = { null },
+    private val clientInfo: () -> ClientInfo = { Platform.clientInfo },
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -131,12 +139,15 @@ internal class MeasurementController internal constructor(
             clientUuid = store.clientUuid(),
             tag = ui.tag,
             networkType = startNetwork.rmbtNetworkType,
+            clientInfo = clientInfo(),
         )
         enter(MeasurementState.INIT)
         startTest(config).collect { event ->
             when (event) {
                 is RmbtEvent.Phase -> onPhase(event.phase)
-                is RmbtEvent.Server -> _uiState.update { it.copy(serverName = event.name) }
+                is RmbtEvent.Server -> _uiState.update {
+                    it.copy(serverName = event.name.takeIf(String::isNotBlank), provider = event.provider)
+                }
                 is RmbtEvent.Ping -> onPing(event)
                 is RmbtEvent.Progress -> onProgress(event)
                 is RmbtEvent.Finished -> onFinished(event.result)
@@ -233,7 +244,9 @@ internal class MeasurementController internal constructor(
                 pingMs = result.pingMs,
                 serverName = result.serverName,
                 network = startNetwork.kind ?: NetworkKind.OTHER,
-                networkName = startNetwork.name,
+                // The Wi-Fi name needs the location permission and the operator name a SIM: without them the
+                // network is named by the operator/ISP the Control Server resolved from the client's IP.
+                networkName = startNetwork.name ?: result.provider,
                 signalLevel = startNetwork.signalLevel,
                 location = point,
                 technology = startNetwork.technology,
@@ -255,6 +268,8 @@ internal class MeasurementController internal constructor(
         /** A test with the real dependencies: [RmbtClient], the device history and the network at the start. */
         fun create(context: Context, scope: CoroutineScope): MeasurementController {
             val app = context.applicationContext
+            // Read now: the controller outlives the screen, so it keeps no reference to it.
+            val language = screenLanguage(context)
             return MeasurementController(
                 scope = scope,
                 store = HistoryStore.get(app),
@@ -265,8 +280,18 @@ internal class MeasurementController internal constructor(
                     client.start().onCompletion { client.close() }
                 },
                 locate = FusedLocationSource(app)::current,
+                clientInfo = { Platform.clientInfo.copy(language = language) },
             )
         }
+
+        /**
+         * The language of the screen that starts the test (an SDK screen with the host's
+         * [tj.zehn.rmbt.ui.RmbtUiConfig.wrapContext] applied, or the host's activity), so an app that switches its
+         * language itself sends that one, not the system's.
+         */
+        private fun screenLanguage(context: Context): String =
+            context.resources.configuration.locales[0]?.language?.takeIf(String::isNotEmpty)
+                ?: Locale.getDefault().language
 
         private const val TICK_MS = 100L
         private const val LOCATION_WAIT_MS = 3_000L

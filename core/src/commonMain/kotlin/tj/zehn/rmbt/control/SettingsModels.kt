@@ -33,3 +33,18 @@ internal data class TestRequest(
     @SerialName("num_threads") val threads: Int? = null,
     val tag: String? = null,
 )
+
+/** `/ip`: the address the Control Server sees, asked before a test (the start screen). */
+@Serializable
+internal data class IpRequest(
+    val uuid: String?,
+    @SerialName("plattform") val platform: String,
+)
+
+@Serializable
+internal data class IpResponse(
+    val ip: String? = null,
+    /** Operator/ISP of the client's IP (ASN, IP prefix), e.g. "Tcell"; absent when the server doesn't know it. */
+    val provider: String? = null,
+    val error: List<String> = emptyList(),
+)
