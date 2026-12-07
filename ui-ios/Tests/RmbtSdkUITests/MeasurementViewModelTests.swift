@@ -181,7 +181,9 @@ struct MeasurementViewModelTests {
 
         let record = try #require(store.records.first)
         #expect(record.location == nil)
-        #expect(Date().timeIntervalSince(started) < MeasurementViewModel.locationWait + 2)
+        // Far below the fake fix's 60 s, not close to `locationWait`: the tests share the main actor and run in
+        // parallel, so on a slow CI runner the timeout's hop back to it can take several seconds more.
+        #expect(Date().timeIntervalSince(started) < 30)
     }
 }
 
