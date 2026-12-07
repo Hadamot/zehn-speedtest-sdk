@@ -7,6 +7,8 @@ import UIKit
 /// the screen height here; the navigation bar above holds the logo, as the Android logo row does.
 struct HomeScreen: View {
     let network: NetworkState
+    /// The operator the Control Server resolved for this network, the network's name; nil while unknown.
+    var operatorName: String? = nil
     let lastTest: TestRecord?
     let onStart: () -> Void
     let onOpenLastTest: () -> Void
@@ -56,10 +58,38 @@ struct HomeScreen: View {
         }
     }
 
-    /// `tvNetworkType`, `tvNetworkName` and `tvLblNoConnection`, centred between the circle and the wave. The
-    /// small line above the name is the kind of network when the name is the network's own; iOS gives apps no
-    /// Wi-Fi or operator name, so the name is the kind ("Wi-Fi", "Mobile network").
+    /// `tvNetworkType`, `tvNetworkName` and `tvLblNoConnection`, centred between the circle and the wave. iOS
+    /// gives apps no Wi-Fi or operator name, so the name is the operator the Control Server resolved, with the
+    /// kind of network in the small line above ("4G" over "Tcell"), or else the kind itself ("Wi-Fi").
     private var networkLabels: some View {
+        VStack(spacing: 0) {
+            if let name = displayedOperator {
+                Text(operatorKindLabel)
+                    .font(RmbtFont.roboto(14, .medium, relativeTo: .subheadline))
+                    .foregroundColor(Color.white.opacity(0.4))
+                Text(name)
+                    .font(RmbtFont.roboto(20, .medium, relativeTo: .title3))
+                    .foregroundColor(.white)
+            } else {
+                kindOrOfflineLabels
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 16)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var displayedOperator: String? {
+        network.isConnected ? operatorName : nil
+    }
+
+    /// Above the operator: the mobile generation when known, else the kind of network.
+    private var operatorKindLabel: String {
+        network.kind == .cellular ? network.technology ?? kindLabel : kindLabel
+    }
+
+    @ViewBuilder
+    private var kindOrOfflineLabels: some View {
         VStack(spacing: 0) {
             Text(network.isConnected ? kindLabel : L10n.tr("home.no_internet"))
                 .font(RmbtFont.roboto(20, .medium, relativeTo: .title3))
@@ -70,9 +100,6 @@ struct HomeScreen: View {
                     .foregroundColor(AndroidColor.textGray)
             }
         }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .combine)
     }
 
     /// `networkKindLabel`.
@@ -143,6 +170,7 @@ public struct RmbtStartView: View {
 
     @ObservedObject private var history = HistoryStore.shared
     @ObservedObject private var network = NetworkMonitor.shared
+    @ObservedObject private var operators = OperatorSource.shared
     @State private var test: TestLaunch?
     @State private var location = LocationSource()
 
@@ -157,6 +185,7 @@ public struct RmbtStartView: View {
     public var body: some View {
         HomeScreen(
             network: network.state,
+            operatorName: operators.name(for: network.state),
             lastTest: history.records.first,
             onStart: start,
             onOpenLastTest: { history.records.first.map { onOpenResult($0.testUuid) } }
@@ -186,9 +215,11 @@ public struct RmbtStartView: View {
                     network: launch.network,
                     engine: KmpSpeedTestEngine(),
                     store: HistoryStore.shared,
+                    provider: operators.name(for: launch.network),
                     locate: { [location] in await location.current() }
                 ),
                 onFinished: { record in
+                    operators.remember(record.networkName, on: launch.network)
                     test = nil
                     onOpenResult(record.testUuid)
                 },
@@ -196,6 +227,8 @@ public struct RmbtStartView: View {
             )
         }
         .onAppear { network.start() }
+        // The operator of the network the device is on, asked again on each change of network.
+        .task(id: network.state) { await operators.refresh(for: network.state, clientUuid: history.clientUuid) }
     }
 
     private func start() {
@@ -225,6 +258,9 @@ struct HomeScreen_Previews: PreviewProvider {
             HomeScreen(network: NetworkState(isConnected: true, kind: .cellular, technology: "4G"), lastTest: nil,
                        onStart: {}, onOpenLastTest: {})
                 .previewDisplayName("4G, no tests")
+            HomeScreen(network: NetworkState(isConnected: true, kind: .cellular, technology: "4G"), operatorName: "Tcell",
+                       lastTest: record, onStart: {}, onOpenLastTest: {})
+                .previewDisplayName("4G, operator known")
             HomeScreen(network: .offline, lastTest: record, onStart: {}, onOpenLastTest: {})
                 .previewDisplayName("Offline")
             HomeScreen(network: NetworkState(isConnected: true, kind: .wifi), lastTest: record, onStart: {}, onOpenLastTest: {})

@@ -102,9 +102,14 @@ enum L10n {
         return bundle
     }
 
+    /// The screens' language now ("tg"): the configured one, else the system's choice among the host app's.
+    static var languageCode: String {
+        RmbtUI.config.language ?? Bundle.module.preferredLocalizations.first ?? "en"
+    }
+
     /// For the decimal separator ("23,9" in Russian), whatever the region set on the device.
     static var locale: Locale {
-        Locale(identifier: RmbtUI.config.language ?? Bundle.module.preferredLocalizations.first ?? "en")
+        Locale(identifier: languageCode)
     }
 
     static var appName: String {

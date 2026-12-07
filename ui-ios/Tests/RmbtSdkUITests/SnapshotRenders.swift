@@ -14,7 +14,7 @@ struct SnapshotRenders {
     private var record: TestRecord {
         TestRecord(
             testUuid: "1", openTestUuid: nil, time: Int64(Date().timeIntervalSince1970 * 1000), timezone: "Asia/Dushanbe",
-            download: 72.8, upload: 64.8, ping: 5, server: "Tojiktelecom (Dushanbe)", network: .cellular, networkName: nil,
+            download: 72.8, upload: 64.8, ping: 5, server: "Tojiktelecom (Dushanbe)", network: .cellular, networkName: "Tcell",
             signalLevel: nil, location: nil, technology: "4G"
         )
     }
@@ -30,7 +30,8 @@ struct SnapshotRenders {
         let cellular = NetworkState(isConnected: true, kind: .cellular, technology: "4G")
         try render(MeasurementContent(state: download, network: cellular, onClose: {}), "measurement-\(language)")
         try render(ResultDetails(record: record).frame(width: size.width).background(Color.white), "result-\(language)", height: nil)
-        try render(HomeScreen(network: cellular, lastTest: record, onStart: {}, onOpenLastTest: {}), "home-\(language)")
+        try render(HomeScreen(network: cellular, operatorName: "Tcell", lastTest: record, onStart: {}, onOpenLastTest: {}),
+                   "home-\(language)")
         let older = TestRecord(testUuid: "2", openTestUuid: nil, time: record.time - 86_400_000, timezone: record.timezone,
                                download: 3.1, upload: 1.2, ping: 80, server: record.server, network: .wifi, networkName: nil,
                                signalLevel: nil, location: nil, technology: nil)
@@ -42,6 +43,10 @@ struct SnapshotRenders {
         RmbtUI.configure(RmbtUiConfig(language: "ru"))
         defer { RmbtUI.configure(RmbtUiConfig()) }
         try render(HomeScreen(network: .offline, lastTest: nil, onStart: {}, onOpenLastTest: {}), "home-offline")
+        try render(HomeScreen(network: NetworkState(isConnected: true, kind: .cellular, technology: "4G"), lastTest: nil,
+                              onStart: {}, onOpenLastTest: {}), "home-no-operator")
+        try render(HomeScreen(network: NetworkState(isConnected: true, kind: .wifi), operatorName: "Babilon-M", lastTest: nil,
+                              onStart: {}, onOpenLastTest: {}).environment(\.dynamicTypeSize, .accessibility3), "home-large-text")
         var poor = record
         poor = TestRecord(testUuid: "2", openTestUuid: nil, time: poor.time, timezone: poor.timezone, download: 3.1, upload: 1.2,
                           ping: 80, server: poor.server, network: .wifi, networkName: nil, signalLevel: nil, location: nil, technology: nil)

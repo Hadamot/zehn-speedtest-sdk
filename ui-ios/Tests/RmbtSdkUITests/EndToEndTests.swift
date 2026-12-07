@@ -16,7 +16,7 @@ struct EndToEndTests {
         let baseline = Self.footprintMB()
         var peak = baseline
         let result = try await KmpSpeedTestEngine().run(
-            SpeedTestSettings(controlUrl: RmbtUI.config.controlUrl, apiKey: "ios-ui-e2e", clientUuid: nil, tag: nil, networkType: 99)
+            SpeedTestSettings(controlUrl: RmbtUI.config.controlUrl, apiKey: "ios-ui-e2e", clientUuid: nil, tag: nil, networkType: 99, language: "en")
         ) { event in
             if !Thread.isMainThread { offMain += 1 }
             events.append(event)
@@ -55,7 +55,7 @@ struct EndToEndTests {
     func anUnreachableServerFailsWithAnErrorInsteadOfCrashing() async {
         await #expect(throws: (any Error).self) {
             try await KmpSpeedTestEngine().run(
-                SpeedTestSettings(controlUrl: "https://127.0.0.1:9/RMBTControlServer", apiKey: nil, clientUuid: nil, tag: nil, networkType: 99)
+                SpeedTestSettings(controlUrl: "https://127.0.0.1:9/RMBTControlServer", apiKey: nil, clientUuid: nil, tag: nil, networkType: 99, language: "en")
             ) { _ in }
         }
     }
@@ -64,7 +64,7 @@ struct EndToEndTests {
     func cancellingStopsTheTest() async throws {
         let task = Task { @MainActor in
             try await KmpSpeedTestEngine().run(
-                SpeedTestSettings(controlUrl: RmbtUI.config.controlUrl, apiKey: "ios-ui-e2e", clientUuid: nil, tag: nil, networkType: 99)
+                SpeedTestSettings(controlUrl: RmbtUI.config.controlUrl, apiKey: "ios-ui-e2e", clientUuid: nil, tag: nil, networkType: 99, language: "en")
             ) { _ in }
         }
         try await Task.sleep(nanoseconds: 3_000_000_000)

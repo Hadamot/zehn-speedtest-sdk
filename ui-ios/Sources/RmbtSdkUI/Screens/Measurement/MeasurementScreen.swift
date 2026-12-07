@@ -102,7 +102,9 @@ struct MeasurementContent: View {
         .padding(.top, 16)
     }
 
+    /// The operator the Control Server resolved, once it has answered; the kind of network until then.
     private var networkName: String {
+        if let provider = state.provider { return provider }
         switch network.kind {
         case .wifi: return L10n.tr("network.wifi")
         case .cellular: return L10n.tr("network.mobile")

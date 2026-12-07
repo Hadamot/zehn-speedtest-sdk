@@ -111,7 +111,7 @@ struct ResultDetails: View {
     private var network: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(record.networkKindLabel.uppercased())
+                Text(record.networkCardKind.uppercased())
                     .font(RmbtFont.roboto(14, relativeTo: .subheadline))
                     .foregroundColor(Color.black.opacity(0.4))
                 if let name = record.networkDisplayName {
@@ -422,9 +422,17 @@ extension TestRecord {
         }
     }
 
-    /// The network's own name; iOS gives apps no Wi-Fi or operator name, only the mobile generation.
+    /// The network's name: the operator/ISP the Control Server resolved (iOS gives apps no Wi-Fi or operator
+    /// name), else the mobile generation.
     var networkDisplayName: String? {
         networkName ?? (network == .cellular ? technology : nil)
+    }
+
+    /// The line above the name: the mobile generation when the name is the operator ("4G" over "Tcell", as on
+    /// Android), otherwise the kind of network.
+    var networkCardKind: String {
+        guard networkName != nil, network == .cellular, let technology else { return networkKindLabel }
+        return technology
     }
 }
 
@@ -438,7 +446,7 @@ struct ResultScreen_Previews: PreviewProvider {
         TestRecord(
             testUuid: "1", openTestUuid: nil, time: Int64(Date().timeIntervalSince1970 * 1000), timezone: "Asia/Dushanbe",
             download: download, upload: 12.1, ping: 18, server: "Tojiktelecom (Dushanbe)", network: .cellular,
-            networkName: nil, signalLevel: nil, location: location, technology: "4G"
+            networkName: "Tcell", signalLevel: nil, location: location, technology: "4G"
         )
     }
 
