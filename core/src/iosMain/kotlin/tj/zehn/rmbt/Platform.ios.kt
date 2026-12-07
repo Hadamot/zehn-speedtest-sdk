@@ -12,7 +12,9 @@ actual object Platform {
     // encrypted test goes over a secure WebSocket (URLSession) instead of TLS over TCP.
     actual val defaultTransport: Transport = Transport.WEBSOCKET
     actual val defaultNetworkType: Int = 99
-    actual val clientInfo: ClientInfo = ClientInfo(
+    // Read on each use, not once: the app's language can change while it runs (a language picked in its settings),
+    // and the Control Server words its texts in the language sent.
+    actual val clientInfo: ClientInfo get() = ClientInfo(
         platform = "iOS",
         type = "MOBILE",
         language = NSLocale.currentLocale.languageCode,

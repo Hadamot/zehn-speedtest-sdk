@@ -8,4 +8,6 @@ data class RmbtResult(
     val uploadMbps: Double,
     val pingMs: Double,
     val serverName: String,
+    /** Operator/ISP the Control Server resolved from the client's IP, e.g. "Tcell"; null when unknown. Since 0.2.0. */
+    val provider: String? = null,
 )

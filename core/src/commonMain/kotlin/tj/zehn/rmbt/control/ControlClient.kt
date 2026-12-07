@@ -46,6 +46,16 @@ internal class ControlClient(
         return ticket.also { failOn(it.error) }
     }
 
+    /**
+     * The operator/ISP the server resolves from the address this request comes from (`/ip` `"provider"`), or null
+     * when it doesn't know it. The same lookup as the test ticket's, available before a test.
+     */
+    suspend fun provider(clientUuid: String?): String? {
+        val response: IpResponse = post("ip", IpRequest(uuid = clientUuid, platform = client.platform))
+        failOn(response.error)
+        return response.provider?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     suspend fun submitResult(result: ResultRequest) {
         failOn(post<ResultRequest, ErrorResponse>("result", result).error)
     }

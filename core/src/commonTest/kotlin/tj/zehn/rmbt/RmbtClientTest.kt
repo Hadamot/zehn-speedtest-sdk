@@ -26,7 +26,7 @@ class RmbtClientTest {
     private val paths = mutableListOf<String>()
     private val ticket = """{"test_uuid":"t-1","test_token":"t-1_1_x","test_server_address":"h","test_server_port":1,
         "test_server_type":"RMBThttp","test_server_name":"Local","test_duration":"1","test_numthreads":"2",
-        "test_numpings":"3","test_wait":0,"open_test_uuid":"O1","error":[]}"""
+        "test_numpings":"3","test_wait":0,"open_test_uuid":"O1","provider":" Tcell ","error":[]}"""
 
     private fun client(
         resultBody: String = """{"error":[]}""",
@@ -51,12 +51,21 @@ class RmbtClientTest {
     }
 
     @Test
+    fun providerAsksOnlyTheIpCheck() = runTest {
+        val provider = client(resultBody = """{"ip":"10.230.1.5","provider":"Tcell"}""").provider()
+
+        assertEquals("Tcell", provider)
+        assertEquals(listOf("ip"), paths)
+    }
+
+    @Test
     fun runRegistersMeasuresAndSubmits() = runTest {
         val result = client().run()
 
         assertEquals(listOf("settings", "testRequest", "result"), paths)
         assertEquals("c-1", result.clientUuid)
         assertEquals("Local", result.serverName)
+        assertEquals("Tcell", result.provider)
         assertTrue(result.downloadMbps > 0)
         assertEquals(2.0, result.pingMs)
     }
@@ -65,7 +74,7 @@ class RmbtClientTest {
     fun reportsTheServerBeforeTheMeasurement() = runTest {
         val events = client().start().toList()
 
-        val server = events.indexOf(RmbtEvent.Server("Local"))
+        val server = events.indexOf(RmbtEvent.Server("Local", provider = "Tcell"))
         assertTrue(server >= 0)
         assertTrue(server < events.indexOf(RmbtEvent.Phase(TestPhase.INIT)))
         assertEquals(1, events.count { it is RmbtEvent.Server })
