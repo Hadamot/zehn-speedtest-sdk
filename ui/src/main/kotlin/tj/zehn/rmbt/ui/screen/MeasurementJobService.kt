@@ -9,15 +9,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tj.zehn.rmbt.ui.RmbtUi
+import tj.zehn.rmbt.ui.model.MeasurementState
+import tj.zehn.rmbt.ui.util.MeasurementPhases
 
 /**
  * Keeps the process running while [MeasurementSession]'s test runs, so the test ends even with the app in the
@@ -53,6 +55,8 @@ internal class MeasurementJobService : JobService() {
             return false
         }
         val running = notifications.running(controller.uiState.value)
+        val throttle = NotificationThrottle(UPDATE_INTERVAL_MS)
+        throttle.shouldPost(controller.uiState.value, SystemClock.elapsedRealtime())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             // A user-initiated job must show its notification at once; it stays when the job ends and then
             // shows the outcome, or is removed.
@@ -62,10 +66,10 @@ internal class MeasurementJobService : JobService() {
         }
         watching = scope.launch {
             val progress = launch {
-                // The state is conflated: at most one update per interval, under the system's rate limit.
                 controller.uiState.collect { state ->
-                    notifications.show(notifications.running(state))
-                    delay(UPDATE_INTERVAL_MS)
+                    if (throttle.shouldPost(state, SystemClock.elapsedRealtime())) {
+                        notifications.show(notifications.running(state))
+                    }
                 }
             }
             val outcome = controller.outcome.filterNotNull().first()
@@ -109,7 +113,7 @@ internal class MeasurementJobService : JobService() {
 
     companion object {
         private const val TAG = "RmbtSdk"
-        private const val UPDATE_INTERVAL_MS = 500L
+        private const val UPDATE_INTERVAL_MS = 2_000L
 
         /**
          * The job's id. JobScheduler ids are per app, shared with the host app's own jobs; WorkManager counts its
@@ -162,4 +166,31 @@ internal fun notificationAfter(outcome: MeasurementOutcome?, shownOnScreen: Bool
     outcome is MeasurementOutcome.Finished -> Ending.RESULT
     outcome is MeasurementOutcome.Failed -> Ending.ERROR
     else -> Ending.REMOVE
+}
+
+/**
+ * Spaces out the running test's notification updates. Android logs every post of a notification (and rate-limits
+ * them), so a post on every state change floods the host app's logcat for nothing: a new step is posted at once,
+ * new progress at most once per [intervalMs], and a state the notification already shows not at all.
+ */
+internal class NotificationThrottle(private val intervalMs: Long) {
+    private var phase: MeasurementState? = null
+    private var progress = -1
+    private var postedAtMs = 0L
+
+    /** Whether [state] is worth posting at [nowMs]; when it is, it counts as posted. */
+    fun shouldPost(state: MeasurementUiState, nowMs: Long): Boolean {
+        val overall = MeasurementPhases.overallProgress(state.state, state.progress) ?: 0
+        val due = when {
+            state.state != phase -> true
+            overall == progress -> false
+            else -> nowMs - postedAtMs >= intervalMs
+        }
+        if (due) {
+            phase = state.state
+            progress = overall
+            postedAtMs = nowMs
+        }
+        return due
+    }
 }
