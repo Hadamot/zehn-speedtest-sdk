@@ -1,0 +1,215 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "tj.zehn.rmbt",
+    "module": "rmbt-sdk-ui",
+    "version": "0.3.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "tj.zehn.rmbt",
+          "module": "rmbt-sdk",
+          "version": {
+            "requires": "0.3.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "androidx.databinding",
+          "module": "viewbinding",
+          "version": {
+            "requires": "9.2.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-ui-0.3.1.aar",
+          "url": "rmbt-sdk-ui-0.3.1.aar",
+          "size": 866350,
+          "sha512": "2b8ff3a032d0ea12d2f9ae0dca653050dfae3a45afea0d2d7794f1bda74003106cb120a0f8824b942f2ec40392003bc5fd5f6d013a6e59968fa710de96b0c782",
+          "sha256": "c8ccf205857e7beaf27b7472a7c67331e0b4c112786e8dfa8f2ae079ffb1e141",
+          "sha1": "d99061ecd70cc2b82f21dac68ee14beafacf78b6",
+          "md5": "538661fc1a2d64d3958cb1767455900b"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.core",
+          "module": "core-ktx",
+          "version": {
+            "requires": "1.18.0"
+          }
+        },
+        {
+          "group": "androidx.appcompat",
+          "module": "appcompat",
+          "version": {
+            "requires": "1.7.1"
+          }
+        },
+        {
+          "group": "com.google.android.material",
+          "module": "material",
+          "version": {
+            "requires": "1.14.0"
+          }
+        },
+        {
+          "group": "androidx.constraintlayout",
+          "module": "constraintlayout",
+          "version": {
+            "requires": "2.2.1"
+          }
+        },
+        {
+          "group": "androidx.recyclerview",
+          "module": "recyclerview",
+          "version": {
+            "requires": "1.4.0"
+          }
+        },
+        {
+          "group": "androidx.activity",
+          "module": "activity-ktx",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "androidx.fragment",
+          "module": "fragment-ktx",
+          "version": {
+            "requires": "1.8.9"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-runtime-ktx",
+          "version": {
+            "requires": "2.10.0"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-viewmodel-ktx",
+          "version": {
+            "requires": "2.10.0"
+          }
+        },
+        {
+          "group": "androidx.work",
+          "module": "work-runtime-ktx",
+          "version": {
+            "requires": "2.11.2"
+          }
+        },
+        {
+          "group": "com.google.android.gms",
+          "module": "play-services-location",
+          "version": {
+            "requires": "21.3.0"
+          }
+        },
+        {
+          "group": "com.google.android.gms",
+          "module": "play-services-maps",
+          "version": {
+            "requires": "20.0.0"
+          }
+        },
+        {
+          "group": "tj.zehn.rmbt",
+          "module": "rmbt-sdk",
+          "version": {
+            "requires": "0.3.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "androidx.databinding",
+          "module": "viewbinding",
+          "version": {
+            "requires": "9.2.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-ui-0.3.1.aar",
+          "url": "rmbt-sdk-ui-0.3.1.aar",
+          "size": 866350,
+          "sha512": "2b8ff3a032d0ea12d2f9ae0dca653050dfae3a45afea0d2d7794f1bda74003106cb120a0f8824b942f2ec40392003bc5fd5f6d013a6e59968fa710de96b0c782",
+          "sha256": "c8ccf205857e7beaf27b7472a7c67331e0b4c112786e8dfa8f2ae079ffb1e141",
+          "sha1": "d99061ecd70cc2b82f21dac68ee14beafacf78b6",
+          "md5": "538661fc1a2d64d3958cb1767455900b"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "rmbt-sdk-ui-0.3.1-sources.jar",
+          "url": "rmbt-sdk-ui-0.3.1-sources.jar",
+          "size": 111538,
+          "sha512": "4bdb32d4e9115a5228b10bae6e8e69678437561b8f6873b78bfdbeb428746c950e472aa0ac35f57b8b71da8668b63d967e7bb6222cb2120a0f037e6978002ff0",
+          "sha256": "b5de0214befcfd5c9f04c9484d0cd3ae92c92caf7e8a56262e2b9bf5b2ba2b59",
+          "sha1": "697d1b2d332e96a12d506f8292fa3aade619c513",
+          "md5": "6a40dd8e3314c1c954476e40d98fbaeb"
+        }
+      ]
+    }
+  ]
+}
