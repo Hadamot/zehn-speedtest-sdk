@@ -12,7 +12,7 @@ sealed interface RmbtEvent {
      * The measurement server, e.g. "Tojiktelecom (Dushanbe)"; the result's [RmbtResult.serverName]. Since 0.2.0.
      * [provider] is the operator/ISP the Control Server resolved from the client's IP, e.g. "Tcell", or null when it
      * doesn't know it; the result's [RmbtResult.provider]. iOS doesn't tell apps the carrier name (since iOS 16.4),
-     * so this is the only operator name there.
+     * so this is the only operator name there. [provider] since 0.3.0.
      */
     data class Server(val name: String, val provider: String? = null) : RmbtEvent
 

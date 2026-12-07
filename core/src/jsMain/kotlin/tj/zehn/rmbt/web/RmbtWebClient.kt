@@ -19,7 +19,7 @@ class RmbtWebResult(
     val uploadMbps: Double,
     val pingMs: Double,
     val serverName: String,
-    /** Operator/ISP resolved by the Control Server, or null (since 0.2.0). */
+    /** Operator/ISP resolved by the Control Server, or null (since 0.3.0). */
     val provider: String?,
 )
 
@@ -30,8 +30,8 @@ class RmbtWebClient(options: RmbtWebOptions) {
 
     /**
      * Runs a test. [onServer] gets the measurement server's name and the operator/ISP the Control Server resolved
-     * from the client's IP (or null) before the measurement, [onPing] each ping's
-     * share of the pings done and the median ping so far in ms (both since 0.2.0).
+     * from the client's IP (or null; since 0.3.0) before the measurement, [onPing] each ping's
+     * share of the pings done and the median ping so far in ms (both callbacks since 0.2.0).
      */
     fun start(
         onPhase: (phase: String) -> Unit = {},
@@ -55,7 +55,7 @@ class RmbtWebClient(options: RmbtWebOptions) {
         result ?: error("measurement ended without result")
     }
 
-    /** The operator/ISP the Control Server resolves from the client's IP, or null, before a test (since 0.2.0). */
+    /** The operator/ISP the Control Server resolves from the client's IP, or null, before a test (since 0.3.0). */
     fun provider(): Promise<String?> = scope.promise { client.provider() }
 
     fun cancel() = scope.coroutineContext.cancelChildren()

@@ -88,7 +88,7 @@ class RmbtClient internal constructor(
      * The operator/ISP the Control Server resolves from this device's IP (`/ip`), e.g. "Tcell", or null when it
      * doesn't know it: the test's [RmbtEvent.Server.provider], before a test, e.g. for a start screen. iOS doesn't
      * tell apps the carrier name (since iOS 16.4). Uses [RmbtConfig.clientUuid] when set; registers no client.
-     * Since 0.2.0.
+     * Since 0.3.0.
      */
     @Throws(Throwable::class)
     suspend fun provider(): String? = withContext(Dispatchers.Default) { control.provider(config.clientUuid) }
