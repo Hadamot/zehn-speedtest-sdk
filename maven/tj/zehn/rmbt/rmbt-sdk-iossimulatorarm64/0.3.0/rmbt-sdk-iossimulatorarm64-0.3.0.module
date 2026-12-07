@@ -1,0 +1,228 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../rmbt-sdk/0.3.0/rmbt-sdk-0.3.0.module",
+    "group": "tj.zehn.rmbt",
+    "module": "rmbt-sdk",
+    "version": "0.3.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-darwin",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-network",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-network-tls",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-websockets",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-content-negotiation",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-serialization-kotlinx-json",
+          "version": {
+            "requires": "3.6.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-iosSimulatorArm64Main-0.3.0.klib",
+          "url": "rmbt-sdk-iossimulatorarm64-0.3.0.klib",
+          "size": 197375,
+          "sha512": "c0b004cd759244584f0f9a03df518df733c0c2a8d24efa050b243628c99014487ffb2cc064e7413417cb16c0f02510148fbe8a81fa36d0182914baf10952774b",
+          "sha256": "e5e5f19effe117b0f1a7b1f5156878a97466109fa5c72c64d6135079cf12e7f7",
+          "sha1": "44986e59b5cee88fadbf1aab8866c683284db035",
+          "md5": "61c8558ccb165e81f771d5893c9406f8"
+        }
+      ]
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "files": [
+        {
+          "name": "rmbt-sdk-iossimulatorarm64-0.3.0-sources.jar",
+          "url": "rmbt-sdk-iossimulatorarm64-0.3.0-sources.jar",
+          "size": 29853,
+          "sha512": "cc1217e0649081532ac4f9494308b10a615a0ff54a0fc609ce4cf5798c1174bab561ba011590275ece8a6f7ffb1d5cf9bacb0b0ca2e456de8f58306e135a29b9",
+          "sha256": "5bb3b330df2834096358480e96b881005ff1f9b83f9b9e3a6afd4bd52639286e",
+          "sha1": "d20e6025f174320c28a37ec0f37a818392f882d8",
+          "md5": "f3deebe9a650b3d1d25f2c47413d070b"
+        }
+      ]
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.21"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-darwin",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-network",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-network-tls",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-websockets",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-content-negotiation",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-serialization-kotlinx-json",
+          "version": {
+            "requires": "3.6.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rmbt-sdk-iossimulatorarm64-0.3.0-metadata.jar",
+          "url": "rmbt-sdk-iossimulatorarm64-0.3.0-metadata.jar",
+          "size": 2381,
+          "sha512": "696c3d6ab03de446bc118bb81706430cc4bfb297bb0b3efbad6c2722ba0b3b750f027a635ad065a85439be3b82a13435a910355203219c01dd4301e49869bcea",
+          "sha256": "4cce3e9185ce9957193ce0449f88c1618cc3fcdbacfc3cbd77985a724d515376",
+          "sha1": "52bd909bbd7b9f1cf83a818f1bb624c0cced6046",
+          "md5": "04f11ce31069aeb673882c67c04f3749"
+        }
+      ]
+    }
+  ]
+}
