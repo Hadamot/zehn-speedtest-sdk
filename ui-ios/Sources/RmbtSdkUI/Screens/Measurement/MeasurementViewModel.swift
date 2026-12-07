@@ -97,9 +97,12 @@ final class MeasurementViewModel: ObservableObject {
     func run() async {
         guard !isRunning else { return }
         isRunning = true
+        // Two tests at once would share the connection and both measure less: the user's test goes first.
+        BackgroundRuns.shared.foregroundStarted()
         defer {
             isRunning = false
             ticker?.cancel()
+            BackgroundRuns.shared.foregroundEnded()
         }
         state = MeasurementUiState(provider: knownProvider)
         enter(.connecting)

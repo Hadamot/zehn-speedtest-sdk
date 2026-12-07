@@ -17,6 +17,8 @@ struct SpeedTestSettings: Equatable {
     var networkType: Int32
     /// Language sent to the Control Server ("tg"): the screens' language, so its texts follow the host app's pick.
     var language: String
+    /// Seconds of the download and of the upload; nil for the Control Server's (usually 7).
+    var durationSec: Int32? = nil
     /// The device's location, sent with the test (`RmbtUiConfig.sendLocation`); nil sends none.
     var location: LocationFeed? = nil
 }
@@ -102,7 +104,7 @@ struct KmpSpeedTestEngine: SpeedTestEngine {
             // WebSocket on iOS: the core can't do TLS over TCP sockets on Kotlin/Native.
             transport: Platform.shared.defaultTransport,
             threads: nil,
-            durationSec: nil,
+            durationSec: settings.durationSec.map { KotlinInt(int: $0) },
             tag: settings.tag,
             networkType: settings.networkType,
             clientInfo: clientInfo,
