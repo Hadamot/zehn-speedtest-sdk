@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   RmbtSdkUI with the core it runs (RmbtSdk). No tracking. Sent to the Control Server: the client UUID the server
-  assigned (a device ID, not linked to the user). The test location stays on the device (history), so it is not
-  collected. Required-reason APIs: UserDefaults (the history and the client UUID, read by the SDK that wrote them)
+  assigned (a device ID, not linked to the user) and, when the user allowed the location and the host keeps
+  RmbtUiConfig.sendLocation on, the place of the test (precise location, not linked to the user), as NetCheck
+  sends it for the network quality map. Required-reason APIs: UserDefaults (the history and the client UUID, read by the SDK that wrote them)
   and the system uptime (the test's progress by time). The core binary uses none of them.
 -->
 <plist version="1.0">
@@ -17,6 +18,18 @@
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeDeviceID</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePreciseLocation</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>

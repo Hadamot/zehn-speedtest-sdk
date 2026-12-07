@@ -2,6 +2,7 @@ package tj.zehn.rmbt.control
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -22,7 +23,19 @@ internal class ControlClient(
     private val apiKey: String? = null,
     private val client: ClientInfo = ClientInfo(),
 ) : AutoCloseable {
-    private val http = httpClient.config { install(ContentNegotiation) { json(JSON) } }
+    /**
+     * Without [HttpTimeout] each engine keeps its own default: OkHttp's is 10 s per read, and `/result` (the
+     * server stores the test and places it on the map before it answers) took longer on a mobile network, so a
+     * finished test was lost to `SocketTimeoutException`. Only here: the WebSocket test shares the engine.
+     */
+    private val http = httpClient.config {
+        install(ContentNegotiation) { json(JSON) }
+        install(HttpTimeout) {
+            connectTimeoutMillis = CONNECT_TIMEOUT_MS
+            socketTimeoutMillis = SOCKET_TIMEOUT_MS
+            requestTimeoutMillis = REQUEST_TIMEOUT_MS
+        }
+    }
 
     suspend fun register(clientUuid: String?): String {
         val request = SettingsRequest(uuid = clientUuid, type = client.type, language = client.language, platform = client.platform)
@@ -31,7 +44,13 @@ internal class ControlClient(
         return response.settings.firstOrNull()?.uuid ?: throw ControlServerException(listOf("no client uuid"))
     }
 
-    suspend fun requestTest(clientUuid: String, threads: Int?, tag: String? = null, timeMillis: Long = 0): TestTicket {
+    suspend fun requestTest(
+        clientUuid: String,
+        threads: Int?,
+        tag: String? = null,
+        timeMillis: Long = 0,
+        location: TestRequestLocation? = null,
+    ): TestTicket {
         val request = TestRequest(
             uuid = clientUuid,
             type = client.type,
@@ -41,6 +60,7 @@ internal class ControlClient(
             timezone = client.timezone,
             threads = threads,
             tag = tag,
+            location = location,
         )
         val ticket: TestTicket = post("testRequest", request)
         return ticket.also { failOn(it.error) }
@@ -83,6 +103,9 @@ internal class ControlClient(
 
     companion object {
         const val API_KEY_HEADER = "X-Api-Key"
+        const val CONNECT_TIMEOUT_MS = 15_000L
+        const val SOCKET_TIMEOUT_MS = 60_000L
+        const val REQUEST_TIMEOUT_MS = 90_000L
         val JSON = Json {
             ignoreUnknownKeys = true
             explicitNulls = false

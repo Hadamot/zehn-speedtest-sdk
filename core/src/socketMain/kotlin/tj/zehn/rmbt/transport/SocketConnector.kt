@@ -26,7 +26,10 @@ internal class SocketConnector(private val selector: SelectorManager = SelectorM
             try {
                 // The platform's trusted CAs and the host name: an app that accepts any certificate is
                 // rejected by Google Play (unsafe X509TrustManager), and the servers have public certificates.
-                plain.tls(selector.coroutineContext) { serverName = endpoint.host }
+                plain.tls(selector.coroutineContext) {
+                    serverName = endpoint.host
+                    trustPlatform(endpoint.host)
+                }
             } catch (error: Throwable) {
                 plain.close()
                 throw error

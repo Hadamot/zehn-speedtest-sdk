@@ -52,6 +52,8 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    // Background tests (RmbtBackground): a periodic job, and an expedited one when a push wakes the app.
+    implementation(libs.androidx.work.runtime.ktx)
     // Test location and its point on the result screen; the host app supplies the Maps API key.
     implementation(libs.play.services.location)
     implementation(libs.play.services.maps)

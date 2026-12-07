@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -24,6 +25,7 @@ import kotlin.test.assertTrue
 
 class RmbtClientTest {
     private val paths = mutableListOf<String>()
+    private val bodies = mutableMapOf<String, String>()
     private val ticket = """{"test_uuid":"t-1","test_token":"t-1_1_x","test_server_address":"h","test_server_port":1,
         "test_server_type":"RMBThttp","test_server_name":"Local","test_duration":"1","test_numthreads":"2",
         "test_numpings":"3","test_wait":0,"open_test_uuid":"O1","provider":" Tcell ","error":[]}"""
@@ -31,10 +33,12 @@ class RmbtClientTest {
     private fun client(
         resultBody: String = """{"error":[]}""",
         connector: Connector = Connector { FakeRmbtServer(httpUpgrade = true) },
+        location: RmbtLocationSource? = null,
     ): RmbtClient {
         val engine = MockEngine { request ->
             val path = request.url.encodedPath.substringAfterLast('/')
             paths += path
+            bodies[path] = (request.body as TextContent).text
             val body = when (path) {
                 "settings" -> """{"settings":[{"uuid":"c-1"}]}"""
                 "testRequest" -> ticket
@@ -43,7 +47,7 @@ class RmbtClientTest {
             respond(body, headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
         }
         return RmbtClient(
-            config = RmbtConfig(controlUrl = "http://control/RMBTControlServer", transport = Transport.TCP),
+            config = RmbtConfig(controlUrl = "http://control/RMBTControlServer", transport = Transport.TCP, location = location),
             httpClient = HttpClient(engine),
             connector = connector,
             clock = StepClock(500_000_000),
@@ -68,6 +72,26 @@ class RmbtClientTest {
         assertEquals("Tcell", result.provider)
         assertTrue(result.downloadMbps > 0)
         assertEquals(2.0, result.pingMs)
+    }
+
+    @Test
+    fun sendsTheFixOfTheRequestAndTheLatestWithTheResult() = runTest {
+        // No fix yet when the test is requested, one by the end: as on a phone that looks it up next to the test.
+        val fixes = ArrayDeque(listOf(null, RmbtLocation(38.5598, 68.787, timeMillis = 9_000, provider = "fused")))
+
+        client(location = { fixes.removeFirst() }).run()
+
+        assertTrue("location" !in bodies.getValue("testRequest"), bodies.getValue("testRequest"))
+        val result = bodies.getValue("result")
+        assertTrue(""""geoLocations":[{"geo_lat":38.5598,"geo_long":68.787,"tstamp":9000,""" in result, result)
+    }
+
+    @Test
+    fun aFailingLocationSourceSendsNoneAndTheTestGoesOn() = runTest {
+        val result = client(location = { error("no permission") }).run()
+
+        assertEquals("c-1", result.clientUuid)
+        assertTrue("geoLocations" !in bodies.getValue("result"))
     }
 
     @Test

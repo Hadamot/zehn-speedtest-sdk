@@ -195,6 +195,74 @@ Android 13+ the SDK asks for the notification permission when the user taps "Sta
 runs, only the notification is not shown. The job's id is `1380794964`: JobScheduler ids are shared with the
 host app's own jobs.
 
+**Scheduled background tests** (since 0.3.0). `RmbtBackground` runs 3 tests a day between 8:00 and 23:00 (device
+time) without a screen, with the settings of `RmbtUi.configure` and the same client. The host turns it on once the
+user agreed (say so in the privacy policy), e.g. in `Application.onCreate` after `RmbtUi.configure`; the call is
+safe on every start:
+
+```kotlin
+RmbtBackground.enable(context)                     // RmbtBackgroundConfig(testsPerDay, fromHour, untilHour, tag, keepInHistory)
+RmbtBackground.disable(context)                    // the user turned it off
+```
+
+- The hours are cut into equal parts, 8–13, 13–18 and 18–23 by default, one test in each. Every device tests at a
+  random moment of its own in each part (fixed per device), so devices don't test together.
+- A WorkManager periodic job (`androidx.work`, which the SDK brings) checks the schedule every hour and tests once
+  the device's moment in the current part has come; the checks are cheap, the tests run 3 times a day. It survives
+  restarts and app updates, runs on any network (Wi-Fi or mobile) and on battery; it only waits for a connection.
+- Results go to the Control Server only, tagged `"<RmbtUiConfig.tag>-background"` (e.g.
+  `mytelecom-android-background`); they stay out of the history unless `keepInHistory = true`. The location goes
+  with them only when the host app holds `ACCESS_BACKGROUND_LOCATION` (Android 10+), which the SDK never asks for.
+  The log says whether a test sent one.
+- A test the user starts stops a running background test; a background test doesn't start while the user's runs.
+  A failed test counts for its part: the next one runs in the next part, it is not retried.
+- The SDK declares no permission and no foreground service for it. Before Android 12 a test started by a push runs
+  as WorkManager's foreground service with a silent "Speed test in progress" notification; from 12 on there is none.
+
+**Log.** Every hourly check, test, result and wake-up push is one line in logcat (tag `RmbtSdk.Background`) and
+in a small file in the app's private storage (the last ~500 lines, about two weeks), so the schedule can be checked on
+a device without a debugger. `RmbtBackground.log(context)` returns the lines, oldest first (it reads a file: call it
+off the main thread), e.g. for a debug screen or a support report; `RmbtBackground.clearLog(context)` empties it.
+The API key is never logged.
+
+```
+2026-12-07 11:00:12 I Check: 08:00–13:00 tests at 11:37
+2026-12-07 12:00:08 I Check: test of 08:00–13:00
+2026-12-07 12:00:08 I Test starts: CELLULAR 4G, server https://speedtest.tojiktelecom.tj/RMBTControlServer, tag mytelecom-android-background, client 6f1c…, language tg
+2026-12-07 12:00:41 I Test finished: download 45.2 Mbit/s, upload 12.1 Mbit/s, ping 18 ms, server Dushanbe, operator Tcell, test 2b7e…
+2026-12-07 13:00:15 I Check: 13:00–18:00 tests at 16:20
+2026-12-07 23:00:03 I Check: outside 8:00–23:00, no test
+```
+
+```
+adb logcat -s RmbtSdk.Background
+```
+
+**Waking an app that has not been used.** Android defers the background work of an app the user hasn't opened for a
+while (App Standby buckets: up to hours, once a day for a rarely used app), and stops it entirely after a force
+stop until the app is opened again. A high-priority FCM data message wakes the app; the host passes it on first
+thing in its `FirebaseMessagingService` (the SDK doesn't depend on Firebase):
+
+```kotlin
+override fun onMessageReceived(message: RemoteMessage) {
+    if (RmbtBackground.handleMessage(this, message.data)) return   // {"rmbt": "wake"}
+    // the app's own messages
+}
+```
+
+Between 8:00 and 23:00 the message runs the current part's test at once (an expedited job), unless the part already
+had it; outside the hours it runs none. It also restores the periodic job if the system dropped it, and shows
+nothing. So the backend can send it to every device once in each part, e.g. at 12:00, 17:00 and 22:00 to a topic the
+app subscribes to (`FirebaseMessaging.getInstance().subscribeToTopic("rmbt-background")`), and only the devices the
+periodic job missed test. FCM HTTP v1:
+
+```json
+{ "message": { "topic": "rmbt-background", "data": { "rmbt": "wake" }, "android": { "priority": "high" } } }
+```
+
+FCM may lower the priority of an app's high-priority messages that never show a notification, so don't send them
+more often than needed.
+
 **Network name and technology.** Without permissions the screens show "Wi-Fi" and "Mobile network". With
 the location the SDK shows the Wi-Fi name (SSID); with `READ_PHONE_STATE` the mobile generation (2G…5G,
 5G NSA from Android 12) on the start, test and result screens and in the history, and sends the exact network
@@ -204,8 +272,15 @@ With the permissions declared, the SDK asks for them when the user taps "Start" 
 `RmbtUiConfig(requestLocationPermission = false)` if the app asks itself); the test runs whatever the
 answer. The key needs "Maps SDK for Android" enabled in Google Cloud and should be restricted to the
 app's package and signing certificate. Without the permission the result says the location is unknown;
-without the key or Google Play services it shows the coordinates only. The point stays on the device,
-in the history; it is not sent to the Control Server.
+without the key or Google Play services it shows the coordinates only.
+
+**Location on the server** (since 0.3.0). As the NetCheck app does, the test sends the device's location to the
+Control Server: the fix known when the test is requested (`location` of `/testRequest`) and the fixes known by
+the end (`geoLocations` of `/result`, latitude, longitude, time, accuracy, altitude, bearing, speed, provider,
+mock); the server keeps the last as the place of the test (`test.geo_lat`, `geo_long`) for its map. Only with a
+location permission the user granted; the location is looked up next to the test and never delays it.
+`RmbtUiConfig(sendLocation = false)` sends none (the history on the device still keeps the point). Say so in the
+app's privacy policy.
 
 The history is stored on the device (SharedPreferences of the host app). All resources are prefixed
 `rmbt_`, so they never replace the host app's resources. Apps on Kotlin 2.2 or newer can use the SDK
@@ -287,21 +362,70 @@ it: `RmbtUiConfig(language: "tg")`.
 **Test location on a map.** With `NSLocationWhenInUseUsageDescription` in the host's Info.plist the SDK
 asks for the location when the user taps "Start" (turn off with `requestLocationPermission: false` if
 the app asks itself); the test runs whatever the answer. The result then shows an Apple map with the
-point (no key needed). The point stays on the device, in the history; it is not sent to the Control Server.
-The SDK uses the location only for this map (it doesn't read the Wi-Fi name), so the text can say just that,
-e.g. "Your location is used to show on the map where a measurement was made." (ru: «Доступ к местоположению
-нужен, чтобы показать место измерения на карте.», tg: «Иҷозати макон барои нишон додани ҷойи ченкунӣ дар харита
-лозим аст.»).
+point (no key needed). As the NetCheck app does, the test also sends the location to the Control Server
+(`location` of `/testRequest`, `geoLocations` of `/result`; the server keeps the last fix as the place of the test
+for its map); `RmbtUiConfig(sendLocation: false)` sends none, the history on the device still keeps the point.
+The text should say both, e.g. "Your location is used to show where a measurement was made, on the map and on the
+network quality map." (ru: «Местоположение нужно, чтобы показать место измерения на карте и на карте качества
+сети.», tg: «Макон барои нишон додани ҷойи ченкунӣ дар харита ва дар харитаи сифати шабака лозим аст.»).
+Background tests send it only with "Always" access, which the SDK never asks for.
 
 **The operator.** iOS gives apps neither the carrier name (since iOS 16.4) nor the Wi-Fi name, so the start
 screen names the network by the operator the Control Server resolves from the device's IP ("4G" over
 "Tcell"), asked again when the network changes, and the test screen shows it until the test's own answer.
 
 **Privacy manifest.** `RmbtSdkUI` ships `PrivacyInfo.xcprivacy`: no tracking; the client UUID sent to the
-Control Server (a device ID, not linked to the user, app functionality); the required-reason APIs
-`UserDefaults` (`CA92.1`) and the system uptime (`35F9.1`). Xcode adds it to the app's privacy report. The
-location is not declared as collected, as it stays on the device. The core binary (`RmbtSdk`) uses no
-required-reason API.
+Control Server (a device ID, not linked to the user, app functionality) and the precise location of the test (not
+linked to the user, app functionality); the required-reason APIs `UserDefaults` (`CA92.1`) and the system uptime
+(`35F9.1`). Xcode adds it to the app's privacy report; with `sendLocation: false` the host may leave the location
+out of its own App Store privacy answers. The core binary (`RmbtSdk`) uses no required-reason API.
+
+**Scheduled background tests** (since 0.3.0). As on Android, `RmbtBackground` runs up to 3 tests a day between
+8:00 and 23:00 (device time), one in each of 8–13, 13–18 and 18–23, without a screen, with the settings of
+`RmbtUI.configure` and the same client; results go to the Control Server only, tagged `"<tag>-background"`
+(e.g. `mytelecom-ios-background`), out of the history unless `keepInHistory: true`.
+
+iOS decides when an app runs in the background, so the times are not guaranteed. The SDK asks for a background
+app refresh task (`BGAppRefreshTask`, about 30 seconds) not before this device's random moment in the next part
+of the hours; iOS runs it then or later, more often for apps the user opens often, never for an app swiped away
+from the app switcher or with Background App Refresh off. Any task iOS gives in a part that had no test yet runs
+one. To fit in iOS's 30 seconds the download and the upload take 5 s each instead of the server's 7.
+
+```xml
+<!-- Info.plist -->
+<key>BGTaskSchedulerPermittedIdentifiers</key>
+<array><string>tj.zehn.rmbt.background</string></array>
+<key>UIBackgroundModes</key>
+<array><string>fetch</string><string>remote-notification</string></array>
+```
+
+```swift
+// App.init or application(_:didFinishLaunchingWithOptions:), on every launch:
+RmbtBackground.register()
+// once the user agreed, after RmbtUI.configure (safe on every launch):
+RmbtBackground.enable()                  // RmbtBackgroundConfig(testsPerDay:fromHour:untilHour:tag:keepInHistory:)
+RmbtBackground.disable()                 // the user turned it off
+```
+
+A silent push wakes the app for the missed test of the current part (none outside the hours or when the part had
+its test), e.g. sent to every device at 12:00, 17:00 and 22:00. APNs payload `{"aps": {"content-available": 1},
+"rmbt": "wake"}` (`apns-push-type: background`, priority 5); with FCM, `apns.payload` likewise. The app passes it on:
+
+```swift
+func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                 fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+    Task { @MainActor in
+        if let result = await RmbtBackground.handleNotification(userInfo) { completionHandler(result); return }
+        // the app's own notifications
+        completionHandler(.noData)
+    }
+}
+```
+
+A test the user starts stops a running background test. Every task, push, test and result is logged to the unified
+log (subsystem `tj.zehn.rmbt`, category `background`; Console.app) and to a file on the device:
+`RmbtBackground.log()` returns the last ~500 lines, `clearLog()` empties it. To try a task in the debugger: pause
+the app, then `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"tj.zehn.rmbt.background"]`.
 
 The history is stored on the device (`UserDefaults` suite `tj.zehn.rmbt.ui`, the same JSON as on
 Android). The Wi-Fi name and the signal level are not shown: iOS gives them only to apps with special
@@ -362,6 +486,7 @@ during SSR. `RmbtWebOptions(controlUrl?, apiKey?, clientUuid?, threads?, duratio
 | `networkType` | JVM/JS `98`, Android/iOS `99` | RMBT network type code, see below |
 | `clientInfo` | platform | Platform, type (`MOBILE`/`DESKTOP`), language, timezone sent to the server; `Platform.clientInfo` reads the current language each time |
 | `measurementHost` | `null` | Override the measurement server host from the ticket (NAT, local dev) |
+| `location` | `null` | `RmbtLocationSource`, asked for the device's latest `RmbtLocation` when the test is requested and before the result is sent (on the core's thread, answer at once); sent as NetCheck does (`location`, `geoLocations`). Since 0.3.0 |
 
 Network types: `98` LAN, `99` WLAN, `106` Ethernet, `105` cellular (unknown), mobile
 codes `1`–`42` as in Android `TelephonyManager` (e.g. `13` LTE, `20` NR). `97` (CLI) is
@@ -484,8 +609,8 @@ Versions are immutable: publish a new version for every change.
 
 ## 9. Limitations
 
-- Not implemented: QoS tests (DNS, ports, traceroute, VoIP), signal and location
-  collection, automatic network type detection.
+- Not implemented: QoS tests (DNS, ports, traceroute, VoIP), signal collection, location tracking during the test
+  (one fix per test, as the host's `RmbtLocationSource` gives it), automatic network type detection.
 - TLS to measurement servers accepts any certificate on JVM/Android (self-signed
   servers); iOS tests over a secure WebSocket with system trust.
 - WebSocket chunks are capped at 32 KiB for `rmbtd` compatibility.

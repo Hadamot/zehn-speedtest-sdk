@@ -29,6 +29,25 @@ internal data class ResultRequest(
     val pings: List<PingBody>,
     @SerialName("speed_detail") val speedDetail: List<SpeedBody>,
     val tag: String? = null,
+    /** The device's fixes during the test, oldest first; the server keeps the last as the test's place. */
+    val geoLocations: List<GeoLocationBody>? = null,
+)
+
+/** One of `geoLocations` of `/result`, with NetCheck's keys. */
+@Serializable
+internal data class GeoLocationBody(
+    @SerialName("geo_lat") val latitude: Double,
+    @SerialName("geo_long") val longitude: Double,
+    /** When the fix was taken, epoch ms. */
+    val tstamp: Long,
+    /** When the fix was taken after the test was requested, ns; 0 for an older fix. */
+    @SerialName("time_ns") val timeNs: Long,
+    val accuracy: Double? = null,
+    val altitude: Double? = null,
+    val bearing: Double? = null,
+    val speed: Double? = null,
+    val provider: String? = null,
+    @SerialName("mock_location") val mock: Boolean = false,
 )
 
 @Serializable

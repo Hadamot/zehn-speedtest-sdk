@@ -71,3 +71,27 @@ struct TestRecord: Codable, Equatable, Identifiable {
         }
     }
 }
+
+extension TestRecord {
+    /// The record of `result`, a test started on `network` at `time`.
+    /// - Parameter knownProvider: the operator known before the test, when the result names none.
+    init(result: SpeedTestResult, network: NetworkState, time: Date, location: GeoPoint?, knownProvider: String?) {
+        self.init(
+            testUuid: result.testUuid,
+            openTestUuid: result.openTestUuid,
+            time: Int64((time.timeIntervalSince1970 * 1000).rounded()),
+            timezone: TimeZone.current.identifier,
+            download: result.downloadMbps,
+            upload: result.uploadMbps,
+            ping: result.pingMs,
+            server: result.serverName,
+            network: network.kind ?? .other,
+            // iOS gives apps neither the Wi-Fi nor the operator name: the network is named by the operator/ISP the
+            // Control Server resolved.
+            networkName: result.provider ?? knownProvider,
+            signalLevel: nil,
+            location: location,
+            technology: network.technology
+        )
+    }
+}

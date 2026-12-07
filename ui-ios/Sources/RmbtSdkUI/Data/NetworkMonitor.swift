@@ -44,6 +44,33 @@ final class NetworkMonitor: ObservableObject {
         monitor.start(queue: DispatchQueue(label: "tj.zehn.rmbt.ui.network"))
     }
 
+    /// The network now, without a running monitor: e.g. for a test in the background, where nothing started one.
+    nonisolated static func current() async -> NetworkState {
+        await withCheckedContinuation { continuation in
+            let monitor = NWPathMonitor()
+            let once = Once()
+            monitor.pathUpdateHandler = { path in
+                guard once.first() else { return }
+                monitor.cancel()
+                let connected = path.status == .satisfied
+                let kind = kind(of: path)
+                let technology = connected && kind == .cellular ? technologyNow(CTTelephonyNetworkInfo()) : nil
+                continuation.resume(returning: NetworkState(isConnected: connected, kind: connected ? kind : nil, technology: technology))
+            }
+            monitor.start(queue: DispatchQueue(label: "tj.zehn.rmbt.ui.network.once"))
+        }
+    }
+
+    /// True for the first caller only; the path handler runs on one serial queue.
+    private final class Once: @unchecked Sendable {
+        private var done = false
+
+        func first() -> Bool {
+            defer { done = true }
+            return !done
+        }
+    }
+
     private nonisolated static func kind(of path: NWPath) -> NetworkKind {
         if path.usesInterfaceType(.wifi) { return .wifi }
         if path.usesInterfaceType(.cellular) { return .cellular }
@@ -52,9 +79,13 @@ final class NetworkMonitor: ObservableObject {
     }
 
     private func currentTechnology() -> String? {
+        Self.technologyNow(telephony)
+    }
+
+    private nonisolated static func technologyNow(_ telephony: CTTelephonyNetworkInfo) -> String? {
         let technologies = telephony.serviceCurrentRadioAccessTechnology ?? [:]
         let service = telephony.dataServiceIdentifier.flatMap { technologies[$0] } ?? technologies.values.first
-        return service.flatMap(Self.generation(of:))
+        return service.flatMap(generation(of:))
     }
 
     /// "4G" for `CTRadioAccessTechnologyLTE` and so on.

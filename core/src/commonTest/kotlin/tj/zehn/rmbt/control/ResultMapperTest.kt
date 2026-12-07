@@ -1,11 +1,13 @@
 package tj.zehn.rmbt.control
 
+import tj.zehn.rmbt.RmbtLocation
 import tj.zehn.rmbt.measure.PingSample
 import tj.zehn.rmbt.measure.Rate
 import tj.zehn.rmbt.measure.Sample
 import tj.zehn.rmbt.run.Measurement
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class ResultMapperTest {
     private val ticket = TestTicket.Parsed("t-1", "tok", "h", 8081, true, true, "S", 7, 2, 2, 0)
@@ -54,5 +56,40 @@ class ResultMapperTest {
     fun marksEncryptionAndToken() {
         assertEquals("TLS", result.encryption)
         assertEquals("tok", result.testToken)
+    }
+
+    @Test
+    fun sendsNoGeoLocationsWithoutAFix() {
+        assertNull(result.geoLocations)
+    }
+
+    @Test
+    fun sendsEachFixOnceOldestFirstWithTimesFromTheRequest() {
+        val start = RmbtLocation(38.5598, 68.787, timeMillis = 9_000, accuracy = 35.0, provider = "fused")
+        val end = RmbtLocation(38.56, 68.788, timeMillis = 12_500, speed = 1.5, mock = true)
+
+        val sent = ResultMapper.map(
+            measurement, ticket, "c-1", ClientInfo(), 98, timeMillis = 20_000,
+            locations = listOf(end, start, start), requestedMillis = 10_000,
+        ).geoLocations!!
+
+        assertEquals(listOf(38.5598, 38.56), sent.map { it.latitude })
+        // Taken before the request: 0, not negative.
+        assertEquals(listOf(0L, 2_500_000_000L), sent.map { it.timeNs })
+        assertEquals(listOf(9_000L, 12_500L), sent.map { it.tstamp })
+        assertEquals(GeoLocationBody(38.56, 68.788, 12_500, 2_500_000_000, speed = 1.5, mock = true), sent[1])
+    }
+
+    @Test
+    fun dropsFixesTheServerCannotPlace() {
+        val bad = listOf(
+            RmbtLocation(0.0, 0.0, timeMillis = 1),
+            RmbtLocation(91.0, 10.0, timeMillis = 1),
+            RmbtLocation(Double.NaN, 10.0, timeMillis = 1),
+            RmbtLocation(38.0, 68.0, timeMillis = 0),
+        )
+
+        assertNull(ResultMapper.geoLocations(bad, requestedMillis = 0))
+        assertNull(ResultMapper.testRequestLocation(bad[0]))
     }
 }

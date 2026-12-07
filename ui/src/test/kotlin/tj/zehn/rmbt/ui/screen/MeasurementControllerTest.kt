@@ -1,5 +1,6 @@
 package tj.zehn.rmbt.ui.screen
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -18,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import tj.zehn.rmbt.RmbtConfig
 import tj.zehn.rmbt.RmbtEvent
+import tj.zehn.rmbt.RmbtLocation
 import tj.zehn.rmbt.RmbtResult
 import tj.zehn.rmbt.TestPhase
 import tj.zehn.rmbt.control.ClientInfo
@@ -250,13 +252,39 @@ class MeasurementControllerTest {
 
     @Test
     fun `the location found during the test is stored with it`() = runTest {
-        val point = GeoPoint(latitude = 38.5598, longitude = 68.787, accuracyMeters = 12f)
-        newController(locate = { point })
+        newController(locate = { FIX })
         runCurrent()
 
         send(RmbtEvent.Finished(RESULT))
 
-        assertEquals(point, store.records.single().location)
+        assertEquals(GeoPoint(latitude = 38.5598, longitude = 68.787, accuracyMeters = 12f), store.records.single().location)
+    }
+
+    @Test
+    fun `the core gets the location once it is found`() = runTest {
+        val fix = CompletableDeferred<RmbtLocation>()
+        newController(locate = { fix.await() })
+        runCurrent()
+        val source = startedWith!!.location!!
+
+        assertNull(source.current())
+        fix.complete(FIX)
+        runCurrent()
+
+        assertEquals(FIX, source.current())
+    }
+
+    @Test
+    fun `no location goes to the core when the host turned it off`() = runTest {
+        RmbtUi.configure(RmbtUiConfig(sendLocation = false))
+        newController(locate = { FIX })
+        runCurrent()
+
+        send(RmbtEvent.Finished(RESULT))
+
+        assertNull(startedWith!!.location)
+        // The history still has it: it stays on the device.
+        assertEquals(38.5598, store.records.single().location!!.latitude, 0.0)
     }
 
     @Test
@@ -366,7 +394,7 @@ class MeasurementControllerTest {
     }
 
     private fun TestScope.newController(
-        locate: suspend () -> GeoPoint? = { null },
+        locate: suspend () -> RmbtLocation? = { null },
         network: NetworkState = wifi,
         clientInfo: () -> ClientInfo = { ClientInfo() },
     ) = MeasurementController(
@@ -405,6 +433,7 @@ class MeasurementControllerTest {
 
     private companion object {
         const val NOW = 1_764_050_400_000L
+        val FIX = RmbtLocation(38.5598, 68.787, timeMillis = NOW, accuracy = 12.0, provider = "fused")
         val RESULT = RmbtResult(
             testUuid = "test-1",
             openTestUuid = "open-1",

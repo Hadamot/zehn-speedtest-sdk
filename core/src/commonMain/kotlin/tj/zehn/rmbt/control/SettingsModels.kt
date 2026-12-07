@@ -32,6 +32,21 @@ internal data class TestRequest(
     val version: String = "0.3",
     @SerialName("num_threads") val threads: Int? = null,
     val tag: String? = null,
+    /** The device's fix when the test is requested, as NetCheck sends it; omitted without one. */
+    val location: TestRequestLocation? = null,
+)
+
+/** `location` of `/testRequest`: NetCheck's keys ("lat", "long"), unlike the result's `geoLocations`. */
+@Serializable
+internal data class TestRequestLocation(
+    val lat: Double,
+    val long: Double,
+    val time: Long,
+    val accuracy: Double? = null,
+    val altitude: Double? = null,
+    val bearing: Double? = null,
+    val speed: Double? = null,
+    val provider: String? = null,
 )
 
 /** `/ip`: the address the Control Server sees, asked before a test (the start screen). */

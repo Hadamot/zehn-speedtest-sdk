@@ -18,6 +18,29 @@ struct MeasurementViewModelTests {
         #expect(engine.settings?.networkType == 99)
     }
 
+    @Test func sendsNoLocationToTheCoreWhenTheHostTurnedItOff() async throws {
+        let engine = FakeEngine(result: .success(.sample))
+        let store = FakeSink(clientUuid: nil)
+        let viewModel = MeasurementViewModel(
+            network: wifi, engine: engine, store: store,
+            locate: { LocationFix(lat: 38.56, lon: 68.79, time: Date()) },
+            sendLocation: { false }
+        )
+
+        await viewModel.run()
+
+        #expect(engine.settings != nil)
+        #expect(engine.settings?.location == nil)
+        // It stays on the device: the history still has it.
+        #expect(try #require(store.records.first).location?.lat == 38.56)
+    }
+
+    @Test func tellsGpsFixesFromNetworkOnesAsNetCheckDoes() {
+        #expect(LocationFix.provider(verticalAccuracy: 8) == "gps")
+        #expect(LocationFix.provider(verticalAccuracy: 900) == "network")
+        #expect(LocationFix.provider(verticalAccuracy: -1) == "network")
+    }
+
     @Test func sendsTheScreensLanguageToTheCore() async {
         RmbtUI.configure(RmbtUiConfig(language: "tg"))
         defer { RmbtUI.configure(RmbtUiConfig()) }
@@ -76,7 +99,7 @@ struct MeasurementViewModelTests {
         let engine = FakeEngine(result: .success(.sample))
         let store = FakeSink(clientUuid: nil)
         let cellular = NetworkState(isConnected: true, kind: .cellular, technology: "4G")
-        let location = GeoPoint(lat: 38.56, lon: 68.79, accuracy: 20)
+        let location = LocationFix(lat: 38.56, lon: 68.79, time: Date(timeIntervalSince1970: 1_764_149_990), accuracy: 20)
         let viewModel = MeasurementViewModel(
             network: cellular, engine: engine, store: store,
             locate: { location },
@@ -91,7 +114,9 @@ struct MeasurementViewModelTests {
         #expect(record.time == 1_764_150_000_000)
         #expect(record.network == .cellular)
         #expect(record.technology == "4G")
-        #expect(record.location == location)
+        #expect(record.location == GeoPoint(lat: 38.56, lon: 68.79, accuracy: 20))
+        // The same fix went to the core, for the Control Server.
+        #expect(engine.settings?.location?.latest == location)
         #expect(viewModel.state.outcome == .finished(record))
         #expect(viewModel.state.pingMs == 18)
         #expect(viewModel.state.totalPercent == 100)
@@ -172,7 +197,7 @@ struct MeasurementViewModelTests {
             // Like LocationSource: no fix for a long time, nil once cancelled.
             locate: {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
-                return Task.isCancelled ? nil : GeoPoint(lat: 0, lon: 0, accuracy: nil)
+                return Task.isCancelled ? nil : LocationFix(lat: 0, lon: 0, time: Date())
             }
         )
         let started = Date()

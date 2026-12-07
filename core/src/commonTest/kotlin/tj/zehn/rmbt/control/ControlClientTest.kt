@@ -63,6 +63,26 @@ class ControlClientTest {
     }
 
     @Test
+    fun requestTestSendsTheLocationWithNetChecksKeys() = runTest {
+        val location = TestRequestLocation(lat = 38.5598, long = 68.787, time = 9_000, accuracy = 35.5, provider = "gps")
+
+        client(TICKET).requestTest("c-1", threads = null, location = location)
+
+        val json = requests.single().json()
+        assertTrue(
+            json.contains(""""location":{"lat":38.5598,"long":68.787,"time":9000,"accuracy":35.5,"provider":"gps"}"""),
+            json,
+        )
+    }
+
+    @Test
+    fun requestTestSendsNoLocationWithoutOne() = runTest {
+        client(TICKET).requestTest("c-1", threads = null)
+
+        assertTrue(!requests.single().json().contains("location"), requests.single().json())
+    }
+
+    @Test
     fun providerAsksTheIpCheckWithTheClient() = runTest {
         val provider = client("""{"ip":"10.230.1.5","v":"4","provider":" Tcell "}""").provider("c-1")
 
@@ -141,4 +161,8 @@ class ControlClientTest {
         nsecDownload = 1, nsecUpload = 1, threads = 1, threadsUpload = 1, speedDownloadKbps = 1,
         speedUploadKbps = 1, pingShortestNanos = 1, networkType = 98, pings = emptyList(), speedDetail = emptyList(),
     )
+
+    private companion object {
+        const val TICKET = """{"test_uuid":"t-1","test_token":"t-1_1_x","test_server_address":"h","test_server_port":1,"error":[]}"""
+    }
 }

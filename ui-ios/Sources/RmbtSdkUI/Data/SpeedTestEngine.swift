@@ -17,6 +17,10 @@ struct SpeedTestSettings: Equatable {
     var networkType: Int32
     /// Language sent to the Control Server ("tg"): the screens' language, so its texts follow the host app's pick.
     var language: String
+    /// Seconds of the download and of the upload; nil for the Control Server's (usually 7).
+    var durationSec: Int32? = nil
+    /// The device's location, sent with the test (`RmbtUiConfig.sendLocation`); nil sends none.
+    var location: LocationFeed? = nil
 }
 
 extension SpeedTestSettings {
@@ -100,11 +104,12 @@ struct KmpSpeedTestEngine: SpeedTestEngine {
             // WebSocket on iOS: the core can't do TLS over TCP sockets on Kotlin/Native.
             transport: Platform.shared.defaultTransport,
             threads: nil,
-            durationSec: nil,
+            durationSec: settings.durationSec.map { KotlinInt(int: $0) },
             tag: settings.tag,
             networkType: settings.networkType,
             clientInfo: clientInfo,
-            measurementHost: nil
+            measurementHost: nil,
+            location: settings.location.map(CoreLocationSource.init)
         ))
     }
 
@@ -146,5 +151,29 @@ extension KmpSpeedTestEngine: OperatorLookup {
                 DispatchQueue.main.async { continuation.resume(with: outcome) }
             }
         }
+    }
+}
+
+/// The test's location for the core, read on the core's thread.
+private final class CoreLocationSource: NSObject, RmbtLocationSource {
+    private let feed: LocationFeed
+
+    init(feed: LocationFeed) {
+        self.feed = feed
+    }
+
+    func current() -> RmbtLocation? {
+        guard let fix = feed.latest else { return nil }
+        return RmbtLocation(
+            latitude: fix.lat,
+            longitude: fix.lon,
+            timeMillis: Int64((fix.time.timeIntervalSince1970 * 1000).rounded()),
+            accuracy: fix.accuracy.map { KotlinDouble(double: $0) },
+            altitude: fix.altitude.map { KotlinDouble(double: $0) },
+            bearing: fix.bearing.map { KotlinDouble(double: $0) },
+            speed: fix.speed.map { KotlinDouble(double: $0) },
+            provider: fix.provider,
+            mock: false
+        )
     }
 }
