@@ -17,8 +17,8 @@ let core: Target = localCore
     ? .binaryTarget(name: "RmbtSdk", path: localCorePath)
     : .binaryTarget(
         name: "RmbtSdk",
-        url: "https://github.com/Hadamot/zehn-speedtest-sdk/releases/download/v0.2.0/RmbtSdk.xcframework.zip",
-        checksum: "4da90daf214734d1fe433c7fd5dc7fe9227d0a624168c49e5c5bd6c90062fbc0"
+        url: "https://github.com/Hadamot/zehn-speedtest-sdk/releases/download/v0.3.0/RmbtSdk.xcframework.zip",
+        checksum: "ab0a326a71f59fbd7395e6a0b6b2307ac96d57adc6893bfd5f5e85332a68c4d6"
     )
 
 let package = Package(
