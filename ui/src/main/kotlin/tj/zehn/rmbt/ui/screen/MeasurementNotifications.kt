@@ -80,6 +80,19 @@ internal class MeasurementNotifications(private val context: Context) {
             .build()
     }
 
+    /**
+     * A background test's notification, before Android 12 only (its expedited job runs as a foreground service
+     * there): silent, without progress or actions; it goes with the job.
+     */
+    fun background(): Notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.rmbt_ic_notification)
+        .setContentTitle(context.getString(R.string.rmbt_sdk_notification_running))
+        .setOngoing(true)
+        .setSilent(true)
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+        .build()
+
     /** Posts [notification]; without the notification permission (Android 13+) it is not shown. */
     fun show(notification: Notification) {
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -110,6 +123,9 @@ internal class MeasurementNotifications(private val context: Context) {
 
     companion object {
         const val NOTIFICATION_ID = 0x524d4254 // "RMBT"
+
+        /** Apart from [NOTIFICATION_ID]: a background test never replaces the notification of the user's test. */
+        const val BACKGROUND_NOTIFICATION_ID = NOTIFICATION_ID + 1
         private const val CHANNEL_ID = "rmbt_measurement"
 
         fun dismiss(context: Context) {
