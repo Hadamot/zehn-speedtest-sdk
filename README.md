@@ -288,6 +288,20 @@ it: `RmbtUiConfig(language: "tg")`.
 asks for the location when the user taps "Start" (turn off with `requestLocationPermission: false` if
 the app asks itself); the test runs whatever the answer. The result then shows an Apple map with the
 point (no key needed). The point stays on the device, in the history; it is not sent to the Control Server.
+The SDK uses the location only for this map (it doesn't read the Wi-Fi name), so the text can say just that,
+e.g. "Your location is used to show on the map where a measurement was made." (ru: «Доступ к местоположению
+нужен, чтобы показать место измерения на карте.», tg: «Иҷозати макон барои нишон додани ҷойи ченкунӣ дар харита
+лозим аст.»).
+
+**The operator.** iOS gives apps neither the carrier name (since iOS 16.4) nor the Wi-Fi name, so the start
+screen names the network by the operator the Control Server resolves from the device's IP ("4G" over
+"Tcell"), asked again when the network changes, and the test screen shows it until the test's own answer.
+
+**Privacy manifest.** `RmbtSdkUI` ships `PrivacyInfo.xcprivacy`: no tracking; the client UUID sent to the
+Control Server (a device ID, not linked to the user, app functionality); the required-reason APIs
+`UserDefaults` (`CA92.1`) and the system uptime (`35F9.1`). Xcode adds it to the app's privacy report. The
+location is not declared as collected, as it stays on the device. The core binary (`RmbtSdk`) uses no
+required-reason API.
 
 The history is stored on the device (`UserDefaults` suite `tj.zehn.rmbt.ui`, the same JSON as on
 Android). The Wi-Fi name and the signal level are not shown: iOS gives them only to apps with special
@@ -318,7 +332,7 @@ const result = await client.start(
     state.progress = fraction;
     state.mbps = mbps;
   },
-  (server) => (state.server = server),               // optional, since 0.2.0
+  (server, provider) => (state.server = server),     // optional, since 0.2.0
   (fraction, medianMs) => (state.ping = medianMs),   // optional, since 0.2.0
 );
 localStorage.setItem("rmbtClientUuid", result.clientUuid);
@@ -346,7 +360,7 @@ during SSR. `RmbtWebOptions(controlUrl?, apiKey?, clientUuid?, threads?, duratio
 | `durationSec` | from server | Download and upload duration each |
 | `tag` | `null` | Free label stored with the test (`test.tag`) |
 | `networkType` | JVM/JS `98`, Android/iOS `99` | RMBT network type code, see below |
-| `clientInfo` | platform | Platform, type (`MOBILE`/`DESKTOP`), language, timezone sent to the server |
+| `clientInfo` | platform | Platform, type (`MOBILE`/`DESKTOP`), language, timezone sent to the server; `Platform.clientInfo` reads the current language each time |
 | `measurementHost` | `null` | Override the measurement server host from the ticket (NAT, local dev) |
 
 Network types: `98` LAN, `99` WLAN, `106` Ethernet, `105` cellular (unknown), mobile
@@ -357,7 +371,7 @@ rejected by the Control Server.
 
 | Event | Fields |
 |---|---|
-| `RmbtEvent.Server` | `name` of the measurement server, once, before `INIT` (since 0.2.0) |
+| `RmbtEvent.Server` | `name` of the measurement server and `provider`, the operator/ISP the Control Server resolved from the client's IP (`"Tcell"`, or `null`), once, before `INIT` (since 0.2.0) |
 | `RmbtEvent.Phase` | `phase`: `INIT`, `DOWN_PRETEST`, `PING`, `DOWNLOAD`, `UP_PRETEST`, `UPLOAD`, `SUBMIT` |
 | `RmbtEvent.Ping` | after each ping of `PING`: `fraction` of the pings done, `medianMs` so far (the result's `pingMs` after the last; since 0.2.0) |
 | `RmbtEvent.Progress` | `phase`, `fraction` 0..1, `mbps` (live, ~10 per second) |
@@ -374,6 +388,11 @@ rejected by the Control Server.
 | `downloadMbps`, `uploadMbps` | Mbit/s |
 | `pingMs` | Median of server-measured round trips |
 | `serverName` | Measurement server name |
+| `provider` | Operator/ISP resolved by the Control Server from the client's IP, or `null` (since 0.2.0); the only operator name on iOS 16.4+ |
+
+**The operator before a test:** `client.provider()` (Kotlin `suspend`, Swift `try await client.provider()`, JS
+`await client.provider()`) asks the Control Server's `/ip` for the same operator/ISP, e.g. for a start screen; it
+uses `RmbtConfig.clientUuid` when set and registers no client. Since 0.2.0.
 
 ### How a test runs
 
