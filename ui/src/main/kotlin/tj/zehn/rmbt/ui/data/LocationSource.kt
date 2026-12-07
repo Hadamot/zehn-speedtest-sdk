@@ -15,20 +15,20 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.suspendCancellableCoroutine
-import tj.zehn.rmbt.ui.model.GeoPoint
+import tj.zehn.rmbt.RmbtLocation
 import kotlin.coroutines.resume
 
 /**
  * The device location for a test, from the fused location provider of Google Play services.
  * Never asks for the permission itself: without a location permission, without Play services or
- * with location turned off it returns null and the test is stored without a point.
+ * with location turned off it returns null and the test runs and is stored without a point.
  */
 internal class FusedLocationSource(context: Context) {
 
     private val app = context.applicationContext
 
     @SuppressLint("MissingPermission") // Checked with hasPermission() right before.
-    suspend fun current(): GeoPoint? {
+    suspend fun current(): RmbtLocation? {
         val fine = app.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         if (!fine && !app.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)) return null
         if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(app) != ConnectionResult.SUCCESS) return null
@@ -47,13 +47,27 @@ internal class FusedLocationSource(context: Context) {
         } catch (_: SecurityException) {
             null // The permission was revoked between the check and the call.
         }
-        return location?.toGeoPoint()
+        return location?.toRmbtLocation()
     }
 
-    private fun Location.toGeoPoint() = GeoPoint(
+    /**
+     * Whether a test without a screen (a background test) may ask: Android 10+ gives a background app no location
+     * without `ACCESS_BACKGROUND_LOCATION`, which the SDK never asks for; the host app may hold it.
+     */
+    fun allowedInBackground(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || app.hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+
+    /** The fields NetCheck sends ([tj.zehn.rmbt.RmbtLocation]). */
+    private fun Location.toRmbtLocation() = RmbtLocation(
         latitude = latitude,
         longitude = longitude,
-        accuracyMeters = if (hasAccuracy()) accuracy else null,
+        timeMillis = time,
+        accuracy = if (hasAccuracy()) accuracy.toDouble() else null,
+        altitude = if (hasAltitude()) altitude else null,
+        bearing = if (hasBearing()) bearing.toDouble() else null,
+        speed = if (hasSpeed()) speed.toDouble() else null,
+        provider = provider,
+        mock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) isMock else @Suppress("DEPRECATION") isFromMockProvider,
     )
 
     private companion object {

@@ -22,6 +22,10 @@ import tj.zehn.rmbt.ui.screen.SpeedtestActivity
  *   test runs in a background job and shows its progress, a "Cancel" action and the result in a
  *   notification. The test runs whatever the answer, only the notification is then not shown. Turn off when
  *   the host asks itself.
+ * @param sendLocation send the device's location with each test to the Control Server, as the NetCheck app does
+ *   (the place of the test on the server's map), whenever the host app holds a location permission; background
+ *   tests only with `ACCESS_BACKGROUND_LOCATION` (Android 10+), which the SDK never asks for. The history keeps
+ *   the place of the test either way. Since 0.3.0.
  * @param wrapContext applied to the base context of every SDK screen, e.g. to show it in the language the
  *   host app chose itself (`Context.createConfigurationContext` with the app's locale). Unchanged by default.
  */
@@ -32,6 +36,7 @@ data class RmbtUiConfig(
     val appName: String? = null,
     val requestLocationPermission: Boolean = true,
     val requestNotificationPermission: Boolean = true,
+    val sendLocation: Boolean = true,
     val wrapContext: (Context) -> Context = { it },
 )
 

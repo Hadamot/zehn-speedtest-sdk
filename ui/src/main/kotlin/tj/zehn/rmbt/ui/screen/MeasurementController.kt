@@ -2,11 +2,8 @@ package tj.zehn.rmbt.ui.screen
 
 import android.content.Context
 import android.os.SystemClock
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,11 +13,11 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import tj.zehn.rmbt.Platform
 import tj.zehn.rmbt.RmbtClient
 import tj.zehn.rmbt.RmbtConfig
 import tj.zehn.rmbt.RmbtEvent
+import tj.zehn.rmbt.RmbtLocation
 import tj.zehn.rmbt.RmbtResult
 import tj.zehn.rmbt.TestPhase
 import tj.zehn.rmbt.control.ClientInfo
@@ -29,14 +26,13 @@ import tj.zehn.rmbt.ui.data.FusedLocationSource
 import tj.zehn.rmbt.ui.data.HistoryStore
 import tj.zehn.rmbt.ui.data.NetworkMonitor
 import tj.zehn.rmbt.ui.data.NetworkState
+import tj.zehn.rmbt.ui.data.TestLocation
 import tj.zehn.rmbt.ui.data.TestRecordSink
 import tj.zehn.rmbt.ui.model.GeoPoint
 import tj.zehn.rmbt.ui.model.MeasurementState
-import tj.zehn.rmbt.ui.model.NetworkKind
 import tj.zehn.rmbt.ui.model.TestRecord
 import tj.zehn.rmbt.ui.view.SpeedPoint
 import java.util.Locale
-import java.util.TimeZone
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
@@ -77,7 +73,8 @@ internal sealed interface MeasurementOutcome {
  *
  * @param scope where the test runs; the main thread, as the state is read there.
  * @param startTest starts the test with the given settings, [RmbtClient.start] by default.
- * @param locate the device location, or null when it is not available; asked once, while the test runs.
+ * @param locate the device location, or null when it is not available; asked once, while the test runs. Sent
+ *   with the test ([tj.zehn.rmbt.ui.RmbtUiConfig.sendLocation]) and kept in the history.
  * @param clientInfo what the test tells the Control Server about the app, read when the test starts: the
  *   language the screens are in now, so the server's texts follow a language picked while the app runs.
  * @param elapsedRealtime monotonic clock for the progress by time, in ms.
@@ -88,7 +85,7 @@ internal class MeasurementController internal constructor(
     private val store: TestRecordSink,
     private val startNetwork: NetworkState,
     private val startTest: (RmbtConfig) -> Flow<RmbtEvent>,
-    private val locate: suspend () -> GeoPoint? = { null },
+    private val locate: suspend () -> RmbtLocation? = { null },
     private val clientInfo: () -> ClientInfo = { Platform.clientInfo },
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val now: () -> Long = System::currentTimeMillis,
@@ -102,16 +99,8 @@ internal class MeasurementController internal constructor(
 
     private var test: Job? = null
 
-    /** Looked up next to the test, so it is usually there when the test ends; null on any failure. */
-    private val location: Deferred<GeoPoint?> = scope.async {
-        try {
-            locate()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-    }
+    /** Looked up next to the test, so it is usually there before the result is sent; null on any failure. */
+    private val location = TestLocation(scope, locate)
     private var ticker: Job? = null
 
     init {
@@ -140,6 +129,7 @@ internal class MeasurementController internal constructor(
             tag = ui.tag,
             networkType = startNetwork.rmbtNetworkType,
             clientInfo = clientInfo(),
+            location = location.source.takeIf { ui.sendLocation },
         )
         enter(MeasurementState.INIT)
         startTest(config).collect { event ->
@@ -231,27 +221,9 @@ internal class MeasurementController internal constructor(
     private suspend fun onFinished(result: RmbtResult) {
         ticker?.cancel()
         // The test takes far longer than a fix; a missing one never holds the result back for long.
-        val point = withTimeoutOrNull(LOCATION_WAIT_MS) { location.await() }
+        val point = location.await(LOCATION_WAIT_MS)?.let(GeoPoint::of)
         store.saveClientUuid(result.clientUuid)
-        store.add(
-            TestRecord(
-                testUuid = result.testUuid,
-                openTestUuid = result.openTestUuid,
-                timeMillis = now(),
-                timezone = TimeZone.getDefault().id,
-                downloadMbps = result.downloadMbps,
-                uploadMbps = result.uploadMbps,
-                pingMs = result.pingMs,
-                serverName = result.serverName,
-                network = startNetwork.kind ?: NetworkKind.OTHER,
-                // The Wi-Fi name needs the location permission and the operator name a SIM: without them the
-                // network is named by the operator/ISP the Control Server resolved from the client's IP.
-                networkName = startNetwork.name ?: result.provider,
-                signalLevel = startNetwork.signalLevel,
-                location = point,
-                technology = startNetwork.technology,
-            )
-        )
+        store.add(TestRecord.of(result, startNetwork, timeMillis = now(), location = point))
         _uiState.update {
             it.copy(
                 state = MeasurementState.FINISH,
