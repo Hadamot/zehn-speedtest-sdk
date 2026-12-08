@@ -37,6 +37,9 @@ internal sealed interface BackgroundOutcome {
  * @param markRun records that the test of the current part of the hours starts ([BackgroundSettings.doneUpTo]); a
  *   failed test counts too, so a failing server is tried again in the next part, not on every check.
  * @param foregroundRunning whether the user is running a test on the SDK's screens.
+ * @param locationAllowed whether the app may get the location in the background
+ *   ([tj.zehn.rmbt.ui.data.FusedLocationSource.allowedInBackground]); without it no test starts and the part of the
+ *   hours stays untested, so a later check in it tests once the permission is given.
  * @param runTest runs a test, [tj.zehn.rmbt.RmbtClient.run] by default.
  * @param locate the device location or null, looked up next to the test; null without the background location
  *   permission. Sent with the test ([tj.zehn.rmbt.ui.RmbtUiConfig.sendLocation]), kept with
@@ -48,6 +51,7 @@ internal class BackgroundTest(
     private val markRun: () -> Unit,
     private val network: () -> NetworkState,
     private val foregroundRunning: suspend () -> Boolean,
+    private val locationAllowed: () -> Boolean = { true },
     private val runTest: suspend (RmbtConfig) -> RmbtResult,
     private val locate: suspend () -> RmbtLocation? = { null },
     private val clientInfo: () -> ClientInfo = { Platform.clientInfo },
@@ -57,6 +61,7 @@ internal class BackgroundTest(
 
     suspend fun run(config: RmbtBackgroundConfig): BackgroundOutcome {
         if (foregroundRunning()) return BackgroundOutcome.Skipped("a test of the screens is running")
+        if (!locationAllowed()) return BackgroundOutcome.Skipped(NO_LOCATION_PERMISSION)
         val network = network()
         if (!network.connected) return BackgroundOutcome.Skipped("offline")
         val ui = RmbtUi.config
@@ -121,6 +126,8 @@ internal class BackgroundTest(
         fun backgroundTag(hostTag: String?): String = hostTag?.let { "$it-background" } ?: "background"
 
         private const val LOCATION_WAIT_MS = 3_000L
+
+        const val NO_LOCATION_PERMISSION = "no permission to get the location in the background"
     }
 }
 

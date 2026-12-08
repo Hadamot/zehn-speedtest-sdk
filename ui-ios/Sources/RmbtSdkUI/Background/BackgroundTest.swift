@@ -20,6 +20,8 @@ final class BackgroundTest {
     /// The longest the history waits for a location after the test: iOS gives the task about 30 seconds.
     static let locationWait: TimeInterval = 3
 
+    static let noLocationPermission = "no permission to get the location in the background"
+
     private let engine: SpeedTestEngine
     private let store: TestRecordSink
     private let network: () async -> NetworkState
@@ -29,6 +31,7 @@ final class BackgroundTest {
     private let runs: BackgroundRuns
     private let locate: @MainActor () async -> LocationFix?
     private let sendLocation: () -> Bool
+    private let locationAllowed: () -> Bool
 
     /// - Parameters:
     ///   - markRun: records that the test of the current part of the hours starts; a failed test counts too, so a
@@ -38,6 +41,9 @@ final class BackgroundTest {
     ///   - locate: the device location or nil, looked up next to the test; nil without "Always" access. Sent with
     ///     the test (`RmbtUiConfig.sendLocation`), kept with ``RmbtBackgroundConfig/keepInHistory``.
     ///   - sendLocation: whether the location goes to the Control Server, read when the test starts.
+    ///   - locationAllowed: whether the app may get the location in the background ("Always" access,
+    ///     ``LocationSource/allowedInBackground``); without it no test starts and the part of the hours stays untested,
+    ///     so a later run in it tests once the access is given.
     init(
         engine: SpeedTestEngine,
         store: TestRecordSink,
@@ -47,7 +53,8 @@ final class BackgroundTest {
         log: @escaping (String) -> Void = { _ in },
         runs: BackgroundRuns? = nil,
         locate: @escaping @MainActor () async -> LocationFix? = { nil },
-        sendLocation: @escaping () -> Bool = { RmbtUI.config.sendLocation }
+        sendLocation: @escaping () -> Bool = { RmbtUI.config.sendLocation },
+        locationAllowed: @escaping () -> Bool = { true }
     ) {
         self.engine = engine
         self.store = store
@@ -59,11 +66,13 @@ final class BackgroundTest {
         self.runs = runs ?? .shared
         self.locate = locate
         self.sendLocation = sendLocation
+        self.locationAllowed = locationAllowed
     }
 
     func run(_ config: RmbtBackgroundConfig, tag: String) async -> BackgroundOutcome {
         if runs.foregroundActive { return .skipped("a test of the screens is running") }
         guard !runs.isRunning else { return .skipped("another background test is running") }
+        guard locationAllowed() else { return .skipped(Self.noLocationPermission) }
         let network = await network()
         guard network.isConnected else { return .skipped("offline") }
         if runs.foregroundActive { return .skipped("a test of the screens is running") }

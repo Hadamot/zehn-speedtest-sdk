@@ -75,6 +75,7 @@ internal class BackgroundTestWorker(context: Context, params: WorkerParameters) 
                 foregroundRunning = {
                     withContext(Dispatchers.Main) { MeasurementSession.current.value?.isRunning == true }
                 },
+                locationAllowed = { FusedLocationSource(app).allowedInBackground() },
                 runTest = { rmbtConfig ->
                     // A client per test, closed with it: it owns the sockets' threads and an HTTP client.
                     val client = RmbtClient(rmbtConfig)

@@ -102,7 +102,8 @@ struct BackgroundTestTests {
         marks: Counter = Counter(),
         logged: Lines = Lines(),
         locate: @escaping @MainActor () async -> LocationFix? = { nil },
-        sendLocation: Bool = true
+        sendLocation: Bool = true,
+        locationAllowed: Bool = true
     ) -> BackgroundTest {
         let network = network ?? mobile
         return BackgroundTest(
@@ -114,7 +115,8 @@ struct BackgroundTestTests {
             log: { logged.values.append($0) },
             runs: runs,
             locate: locate,
-            sendLocation: { sendLocation }
+            sendLocation: { sendLocation },
+            locationAllowed: { locationAllowed }
         )
     }
 
@@ -216,6 +218,19 @@ struct BackgroundTestTests {
             .run(RmbtBackgroundConfig(), tag: "background")
 
         #expect(outcome == .skipped("offline"))
+        #expect(engine.settings.isEmpty)
+        #expect(marks.value == 0)
+    }
+
+    @Test func doesNotStartWithoutTheBackgroundLocationPermissionLeavingThePartUntested() async {
+        let engine = FakeBackgroundEngine(result: .success(.background))
+        let marks = Counter()
+
+        let outcome = await newTest(engine: engine, store: FakeBackgroundSink(clientUuid: nil), runs: BackgroundRuns(),
+                                    marks: marks, locationAllowed: false)
+            .run(RmbtBackgroundConfig(), tag: "background")
+
+        #expect(outcome == .skipped("no permission to get the location in the background"))
         #expect(engine.settings.isEmpty)
         #expect(marks.value == 0)
     }

@@ -211,9 +211,11 @@ RmbtBackground.disable(context)                    // the user turned it off
   the device's moment in the current part has come; the checks are cheap, the tests run 3 times a day. It survives
   restarts and app updates, runs on any network (Wi-Fi or mobile) and on battery; it only waits for a connection.
 - Results go to the Control Server only, tagged `"<RmbtUiConfig.tag>-background"` (e.g.
-  `mytelecom-android-background`); they stay out of the history unless `keepInHistory = true`. The location goes
-  with them only when the host app holds `ACCESS_BACKGROUND_LOCATION` (Android 10+), which the SDK never asks for.
-  The log says whether a test sent one.
+  `mytelecom-android-background`); they stay out of the history unless `keepInHistory = true`.
+- **No test without the background location permission:** `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION`, and
+  on Android 10+ `ACCESS_BACKGROUND_LOCATION`. The SDK never asks for them: the host app does, or no background test
+  ever runs. Without them the part stays untested, so a later hourly check in it tests once they are given; the log
+  says why it waited, and whether a test sent the location.
 - A test the user starts stops a running background test; a background test doesn't start while the user's runs.
   A failed test counts for its part: the next one runs in the next part, it is not retried.
 - The SDK declares no permission and no foreground service for it. Before Android 12 a test started by a push runs
@@ -368,7 +370,7 @@ for its map); `RmbtUiConfig(sendLocation: false)` sends none, the history on the
 The text should say both, e.g. "Your location is used to show where a measurement was made, on the map and on the
 network quality map." (ru: «Местоположение нужно, чтобы показать место измерения на карте и на карте качества
 сети.», tg: «Макон барои нишон додани ҷойи ченкунӣ дар харита ва дар харитаи сифати шабака лозим аст.»).
-Background tests send it only with "Always" access, which the SDK never asks for.
+Background tests need "Always" access and don't run without it (see below).
 
 **The operator.** iOS gives apps neither the carrier name (since iOS 16.4) nor the Wi-Fi name, so the start
 screen names the network by the operator the Control Server resolves from the device's IP ("4G" over
@@ -390,6 +392,11 @@ app refresh task (`BGAppRefreshTask`, about 30 seconds) not before this device's
 of the hours; iOS runs it then or later, more often for apps the user opens often, never for an app swiped away
 from the app switcher or with Background App Refresh off. Any task iOS gives in a part that had no test yet runs
 one. To fit in iOS's 30 seconds the download and the upload take 5 s each instead of the server's 7.
+
+**No test without "Always" access to the location:** iOS gives a background app a location only with it. The SDK
+never asks for it: the host app does (`NSLocationAlwaysAndWhenInUseUsageDescription` in Info.plist,
+`requestAlwaysAuthorization()`), or no background test ever runs. Without it the part stays untested, so a later
+task or push in it tests once it is given; the log says why it waited.
 
 ```xml
 <!-- Info.plist -->
