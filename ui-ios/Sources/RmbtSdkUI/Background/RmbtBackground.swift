@@ -53,6 +53,10 @@ public struct RmbtBackgroundConfig: Equatable {
 /// part, and the download and upload take 5 s each instead of the server's 7 to fit in it. A silent push
 /// (``handleNotification(_:)``) runs the missed test of the current part at once.
 ///
+/// No test starts without "Always" access to the location: iOS gives a background app a location only with it. The
+/// SDK never asks for it; the host app does, before or after ``enable(_:)``. The part of the hours then stays untested,
+/// and a later run in it tests once the access is given.
+///
 /// The host app:
 /// 1. Info.plist: `BGTaskSchedulerPermittedIdentifiers` with ``taskIdentifier``; `UIBackgroundModes` with `fetch`
 ///    (and `remote-notification` for the push).
@@ -117,6 +121,9 @@ public enum RmbtBackground {
             )
         }
         settings.enable(config, tag: tag)
+        if !LocationSource.allowedInBackground {
+            journal.info("No test until the app may get the location in the background (\"Always\" access)")
+        }
         lastAskedFor = nil
         askForNextTask()
     }
@@ -226,7 +233,8 @@ public enum RmbtBackground {
             network: { await NetworkMonitor.current() },
             markRun: { settings.doneUpTo = slot.key },
             log: { journal.info($0) },
-            locate: { await location?.current() }
+            locate: { await location?.current() },
+            locationAllowed: { LocationSource.allowedInBackground }
         ).run(config, tag: settings.tag ?? BackgroundTest.backgroundTag(hostTag: RmbtUI.config.tag))
         switch outcome {
         case .finished(let result):
