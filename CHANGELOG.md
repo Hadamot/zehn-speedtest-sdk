@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased (0.3.0)
+## 0.3.3 (2026-12-08)
+
+### Android UI (`rmbt-sdk-ui`)
+
+- **Background tests need the background location permission:** no test starts without `ACCESS_FINE_LOCATION` or
+  `ACCESS_COARSE_LOCATION` and, on Android 10+, `ACCESS_BACKGROUND_LOCATION` (before, it ran without a location).
+  The host app asks for them; the SDK doesn't. The part of the hours stays untested, so a later check in it tests
+  once they are given; the log says why it waited.
+- **Fix: no location permission seen as given before Android 10.** The background check counted any app as
+  allowed to get the location there, even one without a location permission.
+
+### iOS UI (`RmbtSdkUI`)
+
+- **Background tests need "Always" access to the location:** no test starts without it (before, it ran without a
+  location). The host app asks for it; the SDK doesn't. The part of the hours stays untested, so a later task or push
+  in it tests once it is given; the log says why it waited.
+
+## 0.3.0 (2026-12-07)
 
 ### Core (`rmbt-sdk`, Swift `RmbtSdk`, npm)
 
