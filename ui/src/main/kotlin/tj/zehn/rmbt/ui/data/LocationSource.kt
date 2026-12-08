@@ -51,11 +51,16 @@ internal class FusedLocationSource(context: Context) {
     }
 
     /**
-     * Whether a test without a screen (a background test) may ask: Android 10+ gives a background app no location
-     * without `ACCESS_BACKGROUND_LOCATION`, which the SDK never asks for; the host app may hold it.
+     * Whether a test without a screen (a background test) may ask: a location permission, and on Android 10+
+     * `ACCESS_BACKGROUND_LOCATION` too, without which a background app gets no location. The SDK never asks for
+     * them; the host app may hold them.
      */
-    fun allowedInBackground(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || app.hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    fun allowedInBackground(): Boolean {
+        val foreground = app.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            app.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        return foreground &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || app.hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+    }
 
     /** The fields NetCheck sends ([tj.zehn.rmbt.RmbtLocation]). */
     private fun Location.toRmbtLocation() = RmbtLocation(

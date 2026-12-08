@@ -31,6 +31,7 @@ class BackgroundTestTest {
     private val mobile = NetworkState(connected = true, kind = NetworkKind.CELLULAR, name = null, signalLevel = 2)
     private var network = mobile
     private var foregroundRunning = false
+    private var locationAllowed = true
     private var runs = 0
     private val logged = mutableListOf<String>()
     private val startedWith = mutableListOf<RmbtConfig>()
@@ -169,6 +170,18 @@ class BackgroundTestTest {
     }
 
     @Test
+    fun `does not start without the background location permission, leaving the part untested`() = runTest {
+        locationAllowed = false
+
+        val outcome = newTest().run(RmbtBackgroundConfig())
+
+        assertEquals(BackgroundOutcome.Skipped("no permission to get the location in the background"), outcome)
+        assertTrue(startedWith.isEmpty())
+        assertEquals(0, runs)
+        assertEquals(0, lookups)
+    }
+
+    @Test
     fun `a failed test counts as a run and keeps nothing`() = runTest {
         runTest = { throw IOException("unreachable") }
 
@@ -243,6 +256,7 @@ class BackgroundTestTest {
         markRun = { runs++ },
         network = { network },
         foregroundRunning = { foregroundRunning },
+        locationAllowed = { locationAllowed },
         runTest = { config ->
             startedWith += config
             runTest(config)

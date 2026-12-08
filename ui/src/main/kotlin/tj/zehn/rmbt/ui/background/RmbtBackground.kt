@@ -10,6 +10,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import tj.zehn.rmbt.ui.data.FusedLocationSource
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
@@ -62,6 +63,11 @@ data class RmbtBackgroundConfig(
  * come; the test itself runs once per part. It runs on any network, on battery or charging; it is skipped while the
  * user runs a test on the SDK's screens, and a test the user starts stops a running background test.
  *
+ * No test starts without the permission to get the location in the background: `ACCESS_FINE_LOCATION` or
+ * `ACCESS_COARSE_LOCATION`, and on Android 10+ `ACCESS_BACKGROUND_LOCATION`. The SDK never asks for them; the host
+ * app does, before or after [enable]. The part of the hours then stays untested, and a later check in it tests once
+ * the permission is given.
+ *
  * Android delays background work of an app that has not been used for a while, up to once a day. A
  * high-priority Firebase Cloud Messaging data message `{"rmbt": "wake"}` wakes the app; the host passes it on
  * from its `FirebaseMessagingService`, see [handleMessage].
@@ -87,6 +93,9 @@ object RmbtBackground {
             )
         }
         settings.enable(config)
+        if (!FusedLocationSource(context).allowedInBackground()) {
+            BackgroundLog.of(context).info("No test until the app may get the location in the background")
+        }
         // The job only checks the schedule, which it reads from the settings: a new config needs no new job.
         scheduleChecks(context)
     }
