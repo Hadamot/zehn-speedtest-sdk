@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Android UI (`rmbt-sdk-ui`) and iOS UI (`RmbtSdkUI`)
+
+- **A test the server asks for:** a push `{"rmbt": "test", "rmbt_id": "<id>"}` (Android: FCM data message to
+  `RmbtBackground.handleMessage`; iOS: silent push to `RmbtBackground.handleNotification`) runs a background test now
+  on every device that can (tests on, background location allowed, a network), in any hour and apart from the
+  schedule, which goes on as before. The same `rmbt_id` twice runs one test, and requests test at most once every 15
+  minutes. New constants `MESSAGE_TEST` / `MESSAGE_ID_KEY` (Swift `messageTest` / `messageIdKey`). Hosts that already
+  pass the wake-up push on need no change.
+
+### Core (`rmbt-sdk`, Swift `RmbtSdk`)
+
+- **The device goes with the result:** `/result` now carries `model`, `device`, `product`, `os_version` and
+  `api_level`, as the NetCheck apps send them (Android `Build.MODEL` "SM-S916B", iOS "iPhone18,2"), so the server's
+  statistics show the device; before, SDK tests had none. New optional `ClientInfo` fields, filled by
+  `Platform.clientInfo` on Android and iOS. Swift: `ClientInfo(…)` takes them too (`nil` sends none).
+
+### Android UI (`rmbt-sdk-ui`)
+
+- **The mobile generation without `READ_PHONE_STATE`:** 2G/3G/4G/5G (and 5G NSA) is read from the display info on
+  Android 12+ and from the serving cells on Android 10–11, so the test is sent with its network type (13 LTE, 41 5G
+  NSA, …) instead of "any mobile network" (105) in apps without the permission; the screens and the history show it
+  too. Background tests listen for the display info for up to a second first. The values are the data SIM's.
+
 ## 0.3.3 (2026-12-08)
 
 ### Android UI (`rmbt-sdk-ui`)
