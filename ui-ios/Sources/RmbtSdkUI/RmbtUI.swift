@@ -63,6 +63,12 @@ public enum RmbtUI {
         self.config = config
     }
 
+    /// The client UUID the Control Server assigned to this device at its first test, the screens' and the background
+    /// tests' alike (`client.uuid` on the server, the client of every test there); nil before the first test. E.g. for
+    /// the host's backend to tell its user's tests on the server.
+    @MainActor
+    public static var clientUuid: String? { HistoryStore.shared.clientUuid }
+
     /// The start screen and the history in a tab bar, for presenting or pushing from UIKit. With `onClose` the
     /// start screen shows a close button.
     @MainActor
