@@ -28,6 +28,19 @@ class CellTechnologyTest {
     }
 
     @Test
+    fun `without the network type the serving cells tell the technology`() {
+        assertEquals(CellTechnology("5G", 41), CellTechnology.ofServingCells(setOf(ServingCell.LTE, ServingCell.NR)))
+        assertEquals(CellTechnology("5G", 20), CellTechnology.ofServingCells(setOf(ServingCell.NR)))
+        assertEquals(CellTechnology("4G", 13), CellTechnology.ofServingCells(setOf(ServingCell.LTE)))
+        // A 3G cell next to a GSM one: the newer one.
+        assertEquals(CellTechnology("3G", 3), CellTechnology.ofServingCells(setOf(ServingCell.GSM, ServingCell.WCDMA)))
+        assertEquals(CellTechnology("3G", 17), CellTechnology.ofServingCells(setOf(ServingCell.TDSCDMA)))
+        assertEquals(CellTechnology("2G", 16), CellTechnology.ofServingCells(setOf(ServingCell.GSM)))
+        assertEquals(CellTechnology("2G", 4), CellTechnology.ofServingCells(setOf(ServingCell.CDMA)))
+        assertNull(CellTechnology.ofServingCells(emptySet()))
+    }
+
+    @Test
     fun `unknown types and Wi-Fi calling have no technology`() {
         assertNull(CellTechnology.of(0))
         assertNull(CellTechnology.of(18)) // IWLAN

@@ -9,11 +9,19 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.telephony.CellSignalStrengthCdma
+import android.telephony.CellSignalStrengthGsm
+import android.telephony.CellSignalStrengthLte
+import android.telephony.CellSignalStrengthNr
+import android.telephony.CellSignalStrengthTdscdma
+import android.telephony.CellSignalStrengthWcdma
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +29,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tj.zehn.rmbt.ui.model.NetworkKind
 
 /** What the start screen shows about the current connection. */
@@ -56,15 +65,16 @@ internal data class NetworkState(
 
 /**
  * The default network and its signal level, read without runtime permissions: Wi-Fi level from the
- * network capabilities (Android 10+), mobile level from the telephony service (Android 9+). The SDK asks for
- * no more, but uses what the host app holds: the location gives the Wi-Fi name (SSID), READ_PHONE_STATE the
- * mobile technology (2G..5G; Android 10 and older give it without).
+ * network capabilities (Android 10+), mobile level from the telephony service (Android 9+). The mobile technology
+ * (2G..5G) needs none either: the data network type on Android 10 and older, the display info on Android 12+, the
+ * serving cells' kinds otherwise (Android 10+); READ_PHONE_STATE, when the host holds it, reads the type itself. The
+ * SDK asks for no more; the location gives the Wi-Fi name (SSID). The mobile values are the data SIM's.
  */
 internal class NetworkMonitor(context: Context) {
 
     private val app = context.applicationContext
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
-    private val telephony = app.getSystemService(TelephonyManager::class.java)
+    private val telephony = app.getSystemService(TelephonyManager::class.java)?.let(::forDataSubscription)
 
     fun states(): Flow<NetworkState> = callbackFlow {
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -98,6 +108,25 @@ internal class NetworkMonitor(context: Context) {
             }
         }
     }.distinctUntilChanged()
+
+    /**
+     * [current], once the display info has come (Android 12+, at most [DISPLAY_INFO_WAIT_MS]): the technology for a
+     * test started without the start screen, e.g. in the background.
+     */
+    suspend fun currentWithDisplayInfo(): NetworkState {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val received = CompletableDeferred<Unit>()
+            val callback = listenToDisplayInfo { received.complete(Unit) }
+            if (callback != null) {
+                try {
+                    withTimeoutOrNull(DISPLAY_INFO_WAIT_MS) { received.await() }
+                } finally {
+                    runCatching { telephony?.unregisterTelephonyCallback(callback) }
+                }
+            }
+        }
+        return current()
+    }
 
     fun current(): NetworkState {
         val capabilities = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
@@ -141,13 +170,17 @@ internal class NetworkMonitor(context: Context) {
     }
 
     /**
-     * The data network's technology: with READ_PHONE_STATE, or on Android 10 and older, where the type needs no
-     * permission; otherwise null, shown as "Mobile network". 5G NSA comes from the display info.
+     * The data network's technology, null when unknown (shown as "Mobile network", sent as any mobile network):
+     * 1. the data network type, with READ_PHONE_STATE or on Android 10 and older, where it needs no permission;
+     * 2. the display info's network type, Android 12+ (no permission), once its listener has heard it;
+     * 3. the serving cells' kinds, Android 10+ (no permission).
+     * 5G NSA comes from the display info, or from LTE and NR cells together.
      */
     @SuppressLint("MissingPermission") // Checked just here; Android 10 and older need none for the type.
     private fun cellTechnology(): CellTechnology? {
         val phoneState = ContextCompat.checkSelfPermission(app, Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED
+        val display = displayInfo?.takeIf { it.subscriptionId == subscriptionId }
         val type = runCatching {
             @Suppress("DEPRECATION")
             when {
@@ -155,45 +188,79 @@ internal class NetworkMonitor(context: Context) {
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> telephony?.networkType
                 else -> null
             }
-        }.getOrNull() ?: return null
-        return CellTechnology.of(type, displayOverride)
+        }.getOrNull()
+        type?.let { CellTechnology.of(it, display?.overrideType ?: 0) }?.let { return it }
+        display?.let { CellTechnology.of(it.networkType, it.overrideType) }?.let { return it }
+        return servingCellTechnology()
+    }
+
+    /** From the kinds of the serving cells' signal strengths: Android 10+, no permission. */
+    private fun servingCellTechnology(): CellTechnology? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val strengths = runCatching { telephony?.signalStrength?.cellSignalStrengths }.getOrNull() ?: return null
+        val cells = strengths.mapNotNullTo(mutableSetOf()) {
+            when (it) {
+                is CellSignalStrengthNr -> ServingCell.NR
+                is CellSignalStrengthLte -> ServingCell.LTE
+                is CellSignalStrengthWcdma -> ServingCell.WCDMA
+                is CellSignalStrengthTdscdma -> ServingCell.TDSCDMA
+                is CellSignalStrengthGsm -> ServingCell.GSM
+                is CellSignalStrengthCdma -> ServingCell.CDMA
+                else -> null
+            }
+        }
+        return CellTechnology.ofServingCells(cells)
     }
 
     /**
-     * 5G NSA shows only in the display info, which has a listener and no getter (Android 12+, with
-     * READ_PHONE_STATE). Returns the listener to unregister, or null when not listening.
+     * The display info (the data network type, and 5G NSA) has a listener and no getter: Android 12+, with no
+     * permission for an app targeting Android 12+ (READ_PHONE_STATE before). The listener hears the current value at
+     * once. Returns the listener to unregister, or null when not listening.
      */
-    @SuppressLint("MissingPermission") // Checked just here.
+    @SuppressLint("MissingPermission") // None needed from Android 12 for an app targeting it; refused otherwise.
     private fun listenToDisplayInfo(onChange: () -> Unit): TelephonyCallback? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-        val granted = ContextCompat.checkSelfPermission(app, Manifest.permission.READ_PHONE_STATE) ==
-            PackageManager.PERMISSION_GRANTED
         val telephony = telephony ?: return null
-        if (!granted) return null
-        val callback = DisplayInfoCallback(onChange)
+        val callback = DisplayInfoCallback(subscriptionId, onChange)
+        // A SecurityException for an app targeting Android 11 or lower without READ_PHONE_STATE.
         return runCatching { telephony.registerTelephonyCallback(app.mainExecutor, callback) }
             .map { callback }
             .getOrNull()
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private class DisplayInfoCallback(private val onChange: () -> Unit) :
+    private class DisplayInfoCallback(private val subscriptionId: Int, private val onChange: () -> Unit) :
         TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
         override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
-            displayOverride = info.overrideNetworkType
+            displayInfo = DisplayInfo(subscriptionId, info.networkType, info.overrideNetworkType)
             onChange()
         }
     }
+
+    /** The data SIM's subscription, whose network a test uses; invalid without a SIM. */
+    private val subscriptionId: Int get() = SubscriptionManager.getDefaultDataSubscriptionId()
+
+    /** The telephony service of the data SIM (on a dual-SIM phone the default one may be the other). */
+    private fun forDataSubscription(base: TelephonyManager): TelephonyManager {
+        val id = SubscriptionManager.getDefaultDataSubscriptionId()
+        if (id == SubscriptionManager.INVALID_SUBSCRIPTION_ID) return base
+        return runCatching { base.createForSubscriptionId(id) }.getOrDefault(base)
+    }
+
+    /** What the display info listener heard last, for the subscription it listened to. */
+    private data class DisplayInfo(val subscriptionId: Int, val networkType: Int, val overrideType: Int)
 
     private fun operatorName(): String? = telephony?.networkOperatorName?.takeIf { it.isNotBlank() }
 
     private companion object {
         /**
-         * The last display info override, for [current] too: it has no listener of its own. Kept for the process;
-         * the start screen listens while shown, which is where a test starts.
+         * The last display info, for [current] too: it has no getter. Kept for the process; the start screen listens
+         * while shown, which is where a test starts, and [currentWithDisplayInfo] listens for a moment.
          */
         @Volatile
-        var displayOverride = 0
+        var displayInfo: DisplayInfo? = null
+
+        const val DISPLAY_INFO_WAIT_MS = 1_000L
 
         const val SIGNAL_POLL_MS = 5_000L
         const val SIGNAL_LEVELS = 5
