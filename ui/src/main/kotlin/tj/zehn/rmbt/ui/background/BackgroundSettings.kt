@@ -47,6 +47,18 @@ internal class BackgroundSettings(private val prefs: SharedPreferences) {
             prefs.edit().putLong(KEY_DONE_UP_TO, value).commit()
         }
 
+    /** When the last test the server asked for was accepted ([RequestedTests]); 0 before the first. */
+    val lastRequestMillis: Long get() = prefs.getLong(KEY_LAST_REQUEST_MILLIS, 0)
+
+    /** The id of the last accepted test request, null without one. */
+    val lastRequestId: String? get() = prefs.getString(KEY_LAST_REQUEST_ID, null)
+
+    /** Records an accepted test request. Written at once: a duplicate push may come in the next moment. */
+    @SuppressLint("ApplySharedPref")
+    fun recordRequest(timeMillis: Long, id: String?) {
+        prefs.edit().putLong(KEY_LAST_REQUEST_MILLIS, timeMillis).putString(KEY_LAST_REQUEST_ID, id).commit()
+    }
+
     fun enable(config: RmbtBackgroundConfig) {
         prefs.edit()
             .putBoolean(KEY_ENABLED, true)
@@ -72,6 +84,8 @@ internal class BackgroundSettings(private val prefs: SharedPreferences) {
         private const val KEY_KEEP_IN_HISTORY = "keep_in_history"
         private const val KEY_SEED = "seed"
         private const val KEY_DONE_UP_TO = "done_up_to"
+        private const val KEY_LAST_REQUEST_MILLIS = "last_request_millis"
+        private const val KEY_LAST_REQUEST_ID = "last_request_id"
 
         fun of(context: Context) =
             BackgroundSettings(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
