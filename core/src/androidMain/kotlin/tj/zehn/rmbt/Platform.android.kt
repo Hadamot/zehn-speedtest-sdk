@@ -1,5 +1,6 @@
 package tj.zehn.rmbt
 
+import android.os.Build
 import tj.zehn.rmbt.control.ClientInfo
 import java.util.Locale
 import java.util.TimeZone
@@ -14,5 +15,11 @@ actual object Platform {
         type = "MOBILE",
         language = Locale.getDefault().language,
         timezone = TimeZone.getDefault().id,
+        model = Build.MODEL,
+        device = Build.DEVICE,
+        product = Build.PRODUCT,
+        // As NetCheck sends it: "16(OS3.0.304.0.WPRMIXM)".
+        osVersion = "${Build.VERSION.RELEASE}(${Build.VERSION.INCREMENTAL})",
+        apiLevel = Build.VERSION.SDK_INT.toString(),
     )
 }

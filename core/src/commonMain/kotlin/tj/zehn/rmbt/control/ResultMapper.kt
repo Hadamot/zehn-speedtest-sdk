@@ -44,6 +44,11 @@ internal object ResultMapper {
             speedDetail = details("download", measurement.downloadSamples) + details("upload", measurement.uploadSamples),
             tag = tag,
             geoLocations = geoLocations(locations, requestedMillis),
+            model = info.model?.takeIf(String::isNotBlank),
+            device = info.device?.takeIf(String::isNotBlank),
+            product = info.product?.takeIf(String::isNotBlank),
+            osVersion = info.osVersion?.takeIf(String::isNotBlank),
+            apiLevel = info.apiLevel?.takeIf(String::isNotBlank),
         )
     }
 

@@ -95,7 +95,12 @@ struct KmpSpeedTestEngine: SpeedTestEngine {
             platform: platformInfo.platform,
             type: platformInfo.type,
             language: settings.language,
-            timezone: platformInfo.timezone
+            timezone: platformInfo.timezone,
+            model: platformInfo.model,
+            device: platformInfo.device,
+            product: platformInfo.product,
+            osVersion: platformInfo.osVersion,
+            apiLevel: platformInfo.apiLevel
         )
         return RmbtClient(config: RmbtConfig(
             controlUrl: settings.controlUrl,

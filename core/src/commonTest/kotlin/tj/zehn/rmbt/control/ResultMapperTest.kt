@@ -7,7 +7,9 @@ import tj.zehn.rmbt.measure.Sample
 import tj.zehn.rmbt.run.Measurement
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ResultMapperTest {
     private val ticket = TestTicket.Parsed("t-1", "tok", "h", 8081, true, true, "S", 7, 2, 2, 0)
@@ -91,5 +93,35 @@ class ResultMapperTest {
 
         assertNull(ResultMapper.geoLocations(bad, requestedMillis = 0))
         assertNull(ResultMapper.testRequestLocation(bad[0]))
+    }
+
+    @Test
+    fun sendsTheDeviceAsNetCheckDoesSoTheStatisticsShowIt() {
+        val info = ClientInfo(
+            platform = "Android", model = "SM-S916B", device = "dm2q", product = "dm2qxxx",
+            osVersion = "17(S916BXXUAGZIF)", apiLevel = "37",
+        )
+
+        val json = ControlClient.JSON.encodeToString(
+            ResultRequest.serializer(),
+            ResultMapper.map(measurement, ticket, "c-1", info, 13, timeMillis = 5),
+        )
+
+        listOf(
+            "\"model\":\"SM-S916B\"", "\"device\":\"dm2q\"", "\"product\":\"dm2qxxx\"",
+            "\"os_version\":\"17(S916BXXUAGZIF)\"", "\"api_level\":\"37\"", "\"network_type\":13",
+        ).forEach { assertTrue(it in json, "$it in $json") }
+    }
+
+    @Test
+    fun sendsNoDeviceFieldsItDoesNotKnow() {
+        val json = ControlClient.JSON.encodeToString(
+            ResultRequest.serializer(),
+            ResultMapper.map(measurement, ticket, "c-1", ClientInfo(model = " "), 98, timeMillis = 5),
+        )
+
+        listOf("model", "device", "product", "os_version", "api_level").forEach {
+            assertFalse("\"$it\"" in json, "$it in $json")
+        }
     }
 }
