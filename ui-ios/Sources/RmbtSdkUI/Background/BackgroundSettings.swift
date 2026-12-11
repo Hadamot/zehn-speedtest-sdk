@@ -46,6 +46,18 @@ final class BackgroundSettings {
         set { defaults.set(newValue, forKey: Keys.doneUpTo) }
     }
 
+    /// When the last test the server asked for was accepted (``RequestedTests``); nil before the first.
+    var lastRequest: Date? { defaults.object(forKey: Keys.lastRequest) as? Date }
+
+    /// The id of the last accepted test request, nil without one.
+    var lastRequestId: String? { defaults.string(forKey: Keys.lastRequestId) }
+
+    /// Records an accepted test request.
+    func recordRequest(at time: Date, id: String?) {
+        defaults.set(time, forKey: Keys.lastRequest)
+        defaults.set(id, forKey: Keys.lastRequestId)
+    }
+
     func enable(_ config: RmbtBackgroundConfig, tag: String) {
         defaults.set(true, forKey: Keys.enabled)
         defaults.set(config.testsPerDay, forKey: Keys.testsPerDay)
@@ -70,5 +82,7 @@ final class BackgroundSettings {
         static let keepInHistory = "background.keepInHistory"
         static let seed = "background.seed"
         static let doneUpTo = "background.doneUpTo"
+        static let lastRequest = "background.lastRequest"
+        static let lastRequestId = "background.lastRequestId"
     }
 }

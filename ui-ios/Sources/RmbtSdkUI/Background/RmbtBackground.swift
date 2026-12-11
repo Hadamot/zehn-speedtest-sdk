@@ -53,6 +53,9 @@ public struct RmbtBackgroundConfig: Equatable {
 /// part, and the download and upload take 5 s each instead of the server's 7 to fit in it. A silent push
 /// (``handleNotification(_:)``) runs the missed test of the current part at once.
 ///
+/// The server can also ask for a test now, apart from the schedule: a silent push with `"rmbt": "test"` (and an
+/// optional `"rmbt_id"`) tests at once on every device that can, see ``handleNotification(_:)``.
+///
 /// No test starts without "Always" access to the location: iOS gives a background app a location only with it. The
 /// SDK never asks for it; the host app does, before or after ``enable(_:)``. The part of the hours then stays untested,
 /// and a later run in it tests once the access is given.
@@ -73,6 +76,13 @@ public enum RmbtBackground {
 
     /// The value of ``messageKey`` in a wake-up push.
     public static let messageWake = "wake"
+
+    /// The value of ``messageKey`` in a test request: a test now, apart from the schedule.
+    public static let messageTest = "test"
+
+    /// The key of a test request's id, optional: a request delivered twice tests once. Any short string, e.g. a UUID
+    /// per request.
+    public static let messageIdKey = "rmbt_id"
 
     @MainActor private static var registered = false
     @MainActor private static var lastAskedFor: Date?
@@ -147,10 +157,19 @@ public enum RmbtBackground {
     /// A silent push (`"aps": {"content-available": 1}`, `"rmbt": "wake"`) runs the current part's test at once when
     /// the tests are on and the part had none yet, within iOS's 30 seconds; outside the hours it runs none. iOS
     /// delivers silent pushes at its discretion, and not to an app the user swiped away.
+    ///
+    /// A test request (`"rmbt": "test"`, optional `"rmbt_id"`) runs a test at once, in any hour and whether the current
+    /// part had its test or not; the schedule goes on as before. It needs what any background test needs (tests on,
+    /// "Always" location access, a network). A request with the ``messageIdKey`` of the last one is a duplicate and runs
+    /// none, and requests run at most one test every 15 minutes.
     @MainActor
     public static func handleNotification(_ userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult? {
-        guard userInfo[messageKey] as? String == messageWake else { return nil }
-        let work = Task { await runIfDue(trigger: "Wake-up push") }
+        let message = userInfo[messageKey] as? String
+        guard message == messageWake || message == messageTest else { return nil }
+        let id = RequestedTests.id(of: userInfo[messageIdKey])
+        let work = Task {
+            message == messageTest ? await runRequested(id: id) : await runIfDue(trigger: "Wake-up push")
+        }
         // Ends before iOS's limit, so the completion handler is called in time.
         let deadline = Task {
             try? await Task.sleep(nanoseconds: 25_000_000_000)
@@ -225,13 +244,48 @@ public enum RmbtBackground {
             slot = waiting
         }
         journal.info("\(trigger): test of \(BackgroundSchedule.describe(slot, calendar: calendar))")
+        return await test(config, markRun: { settings.doneUpTo = slot.key }, next: "next one in the next part")
+    }
+
+    /// Tests at once, apart from the schedule, unless the request is a duplicate or comes too soon after the last.
+    @MainActor
+    static func runRequested(id: String?) async -> RunResult {
+        let settings = BackgroundSettings.shared
+        let name = "Test request" + (id.map { " \($0)" } ?? "")
+        guard settings.enabled, let config = settings.config else {
+            journal.info("\(name): background tests are off")
+            return .nothingToDo
+        }
+        let now = Date()
+        switch RequestedTests.check(now: now, id: id, last: settings.lastRequest, lastId: settings.lastRequestId) {
+        case .duplicate:
+            journal.info("\(name): already received, no test")
+            return .nothingToDo
+        case .tooSoon(let last):
+            journal.info(
+                "\(name): the last one was at \(BackgroundSchedule.moment(last, calendar: .current)), "
+                    + "less than \(Int(RequestedTests.minInterval / 60)) minutes ago, no test"
+            )
+            return .nothingToDo
+        case .accepted:
+            settings.recordRequest(at: now, id: id)
+        }
+        journal.info("\(name): test apart from the schedule")
+        // Leaves the current part of the hours as it was: its scheduled test still comes.
+        return await test(config, markRun: {}, next: "the server may ask again")
+    }
+
+    /// Runs a ``BackgroundTest`` and logs how it ended; `next` says what comes after a failed one.
+    @MainActor
+    private static func test(_ config: RmbtBackgroundConfig, markRun: @escaping () -> Void, next: String) async -> RunResult {
+        let settings = BackgroundSettings.shared
         // Kept for the test: the manager answers only while it lives.
         let location = LocationSource.allowedInBackground ? LocationSource() : nil
         let outcome = await BackgroundTest(
             engine: KmpSpeedTestEngine(),
             store: HistoryStore.shared,
             network: { await NetworkMonitor.current() },
-            markRun: { settings.doneUpTo = slot.key },
+            markRun: markRun,
             log: { journal.info($0) },
             locate: { await location?.current() },
             locationAllowed: { LocationSource.allowedInBackground }
@@ -245,7 +299,7 @@ public enum RmbtBackground {
             )
             return .finished
         case .failed(let error):
-            journal.warn("Test failed, next one in the next part: \(error)")
+            journal.warn("Test failed, \(next): \(error)")
             return .failed
         case .skipped(let reason):
             journal.info("Test skipped: \(reason)")
