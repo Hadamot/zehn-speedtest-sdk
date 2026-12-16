@@ -34,13 +34,18 @@ struct HistoryScreen: View {
         .toolbar {
             // `labelTitle`: on the left, after the back button when the history is pushed. iOS 26 puts a
             // leading item in a glass button as wide as the back button, which cut the title to "И…": the
-            // title goes without that background, at its full width.
+            // title goes without that background, at its full width. `sharedBackgroundVisibility` is in the
+            // iOS 26 SDK only (Swift 6.2, Xcode 26): hosts building with Xcode 16 get the plain item.
+            #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
                 ToolbarItem(placement: .navigationBarLeading) { title }
                     .sharedBackgroundVisibility(.hidden)
             } else {
                 ToolbarItem(placement: .navigationBarLeading) { title }
             }
+            #else
+            ToolbarItem(placement: .navigationBarLeading) { title }
+            #endif
         }
     }
 
