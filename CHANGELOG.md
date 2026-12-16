@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.4 (2026-12-16)
 
 ### Android UI (`rmbt-sdk-ui`) and iOS UI (`RmbtSdkUI`)
 
