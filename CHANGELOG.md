@@ -34,6 +34,8 @@
 - **Fix: the test's numbers showed doubled.** The percent and the live speed faded from the old value into the
   new one on every update, so two numbers overlapped most of the time ("1909" for 100 %). They now change at once;
   only the gauges' arcs still move smoothly.
+- **Fix: the history's title cut to "И…" on iOS 26.** The title next to the back button sat in a glass button as
+  wide as that button; it now shows in full, without the glass.
 
 ## 0.3.3 (2026-12-08)
 
