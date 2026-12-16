@@ -29,6 +29,12 @@
   open now leaves the test running; only a stop from Task Manager with the screen closed still cancels it. Logcat
   (tag `RmbtSdk`) says why the job stopped.
 
+### iOS UI (`RmbtSdkUI`)
+
+- **Fix: the test's numbers showed doubled.** The percent and the live speed faded from the old value into the
+  new one on every update, so two numbers overlapped most of the time ("1909" for 100 %). They now change at once;
+  only the gauges' arcs still move smoothly.
+
 ## 0.3.3 (2026-12-08)
 
 ### Android UI (`rmbt-sdk-ui`)
