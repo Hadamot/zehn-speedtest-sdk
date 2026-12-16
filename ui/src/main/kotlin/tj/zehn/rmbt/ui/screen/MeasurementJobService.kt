@@ -82,13 +82,16 @@ internal class MeasurementJobService : JobService() {
 
     /**
      * Stopped by the system (e.g. the network is gone) or by the user (Task Manager, Android 14+). The test then
-     * runs on without the job while the process lives, unless the user stopped it.
+     * runs on without the job while the process lives, unless the user stopped it; see [stopCancelsTest].
      */
     override fun onStopJob(params: JobParameters): Boolean {
         watching?.cancel()
         watching = null
-        val byUser = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && params.stopReason == JobParameters.STOP_REASON_USER
-        if (byUser) MeasurementSession.current.value?.cancel()
+        val reason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.stopReason else STOP_REASON_NONE
+        val cancels = stopCancelsTest(reason, screenVisible = MeasurementSession.screenVisible)
+        // For the host app's developers: some firmware stops the job early, see stopCancelsTest.
+        Log.w(TAG, "Speed test job stopped, reason $reason: " + if (cancels) "test cancelled" else "test goes on")
+        if (cancels) MeasurementSession.current.value?.cancel()
         MeasurementNotifications.dismiss(this)
         return false
     }
@@ -153,6 +156,18 @@ internal class MeasurementCancelReceiver : BroadcastReceiver() {
         MeasurementSession.current.value?.cancel()
     }
 }
+
+/** No stop reason: before Android 12, which has none. */
+internal const val STOP_REASON_NONE = -1
+
+/**
+ * Whether the job's stop with [stopReason] also stops the test: only when the user stopped it (Task Manager,
+ * Android 14+) and the test screen is not open. Xiaomi's HyperOS stops an app's jobs after about 10 seconds with
+ * [JobParameters.STOP_REASON_USER] although nobody did anything, while the user watches the test; someone who has the
+ * test screen open has not stopped the test from Task Manager, so it goes on, without the job.
+ */
+internal fun stopCancelsTest(stopReason: Int, screenVisible: Boolean): Boolean =
+    stopReason == JobParameters.STOP_REASON_USER && !screenVisible
 
 /** What the job leaves in the notification when the test ends, see [notificationAfter]. */
 internal enum class Ending { REMOVE, RESULT, ERROR }

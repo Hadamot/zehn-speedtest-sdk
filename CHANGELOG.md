@@ -24,6 +24,10 @@
   Android 12+ and from the serving cells on Android 10–11, so the test is sent with its network type (13 LTE, 41 5G
   NSA, …) instead of "any mobile network" (105) in apps without the permission; the screens and the history show it
   too. Background tests listen for the display info for up to a second first. The values are the data SIM's.
+- **Fix: the test stopped after about 10 seconds on Xiaomi phones.** HyperOS stops the test's job early and says the
+  user stopped it, and the SDK then cancelled the test and closed its screen. A job stopped while the test screen is
+  open now leaves the test running; only a stop from Task Manager with the screen closed still cancels it. Logcat
+  (tag `RmbtSdk`) says why the job stopped.
 
 ## 0.3.3 (2026-12-08)
 
