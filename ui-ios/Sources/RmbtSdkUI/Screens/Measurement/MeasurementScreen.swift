@@ -138,6 +138,7 @@ struct MeasurementContent: View {
         return ZStack(alignment: .topLeading) {
             ZStack {
                 GaugeView.progress(state.progressGauge)
+                    .animation(.linear(duration: 0.15), value: state.progressGauge)
                 GaugeStageLabels()
                 progressValue(scale: scale)
             }
@@ -150,6 +151,7 @@ struct MeasurementContent: View {
 
             ZStack {
                 GaugeView.speed(state.speedGauge)
+                    .animation(.linear(duration: 0.15), value: state.speedGauge)
                 speedValue(scale: scale)
             }
             .frame(width: side, height: side)
@@ -160,8 +162,6 @@ struct MeasurementContent: View {
             .accessibilityAddTraits(.updatesFrequently)
         }
         .frame(width: size.width, height: side * (2 - overlap), alignment: .topLeading)
-        .animation(.linear(duration: 0.15), value: state.progressGauge)
-        .animation(.linear(duration: 0.15), value: state.speedGauge)
     }
 
     private func progressValue(scale: CGFloat) -> some View {
@@ -173,6 +173,8 @@ struct MeasurementContent: View {
                 .font(RmbtFont.roboto(fixed: 20 * scale, .medium))
         }
         .foregroundColor(.white)
+        // A new number replaces the old one at once: faded into each other, two numbers showed at a time.
+        .transaction { $0.animation = nil }
     }
 
     private func speedValue(scale: CGFloat) -> some View {
@@ -198,6 +200,7 @@ struct MeasurementContent: View {
         .foregroundColor(.white)
         .frame(width: 150 * scale)
         .offset(x: 10 * scale)
+        .transaction { $0.animation = nil }
     }
 
     // MARK: Values and step

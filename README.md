@@ -265,10 +265,22 @@ periodic job missed test. FCM HTTP v1:
 FCM may lower the priority of an app's high-priority messages that never show a notification, so don't send them
 more often than needed.
 
-**Network name and technology.** Without permissions the screens show "Wi-Fi" and "Mobile network". With
-the location the SDK shows the Wi-Fi name (SSID); with `READ_PHONE_STATE` the mobile generation (2G…5G,
-5G NSA from Android 12) on the start, test and result screens and in the history, and sends the exact network
-type with the test. The SDK never asks for `READ_PHONE_STATE`; on Android 10 and older the generation needs none.
+**A test the server asks for.** `{"rmbt": "test", "rmbt_id": "<id>"}`, passed on the same way, runs a test now on
+every device that can (tests on, background location allowed, a network): in any hour, whether the current part had
+its test or not, and apart from the schedule, which goes on as before. A message with the `rmbt_id` of the last one
+is a duplicate and runs none (FCM may deliver a message twice), and such requests run at most one test every 15
+minutes. The test is stored with the background tag.
+
+```json
+{ "message": { "topic": "rmbt-background", "data": { "rmbt": "test", "rmbt_id": "6f1c…" }, "android": { "priority": "high" } } }
+```
+
+**Network name and technology.** Without the location the screens show "Wi-Fi"; with it the Wi-Fi name (SSID).
+The mobile generation (2G…5G, 5G NSA) needs no permission: the SDK shows it on the start, test and result screens
+and in the history, and sends the network type with the test (the server's statistics group tests by it). It reads
+the data network type on Android 10 and older, the display info on Android 12+ (for an app targeting Android 12+),
+and the kinds of the serving cells otherwise; with `READ_PHONE_STATE`, which the SDK never asks for, it reads the
+type itself. On a dual-SIM phone these are the data SIM's.
 
 With the permissions declared, the SDK asks for them when the user taps "Start" (turn off with
 `RmbtUiConfig(requestLocationPermission = false)` if the app asks itself); the test runs whatever the
@@ -428,6 +440,10 @@ func application(_ application: UIApplication, didReceiveRemoteNotification user
     }
 }
 ```
+
+A silent push with `"rmbt": "test"` (and an optional `"rmbt_id"`) instead runs a test now, apart from the schedule,
+on every device that can; duplicates (same `rmbt_id`) run none, and such requests test at most once every 15 minutes,
+as on Android. iOS still delivers silent pushes at its discretion.
 
 A test the user starts stops a running background test. Every task, push, test and result is logged to the unified
 log (subsystem `tj.zehn.rmbt`, category `background`; Console.app) and to a file on the device:

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import tj.zehn.rmbt.ui.screen.RmbtHistoryActivity
 import tj.zehn.rmbt.RmbtConfig
+import tj.zehn.rmbt.ui.data.HistoryStore
 import tj.zehn.rmbt.ui.screen.SpeedtestActivity
 
 /**
@@ -81,4 +82,11 @@ object RmbtUi {
     fun intent(context: Context): Intent = Intent(context, SpeedtestActivity::class.java).apply {
         if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+
+    /**
+     * The client UUID the Control Server assigned to this device at its first test, the screens' and the background
+     * tests' alike (`client.uuid` on the server, the client of every test there); null before the first test. E.g.
+     * for the host's backend to tell its user's tests on the server. Reads storage off the main thread.
+     */
+    suspend fun clientUuid(context: Context): String? = HistoryStore.get(context).clientUuid()
 }

@@ -49,7 +49,7 @@ internal sealed interface BackgroundOutcome {
 internal class BackgroundTest(
     private val store: TestRecordSink,
     private val markRun: () -> Unit,
-    private val network: () -> NetworkState,
+    private val network: suspend () -> NetworkState,
     private val foregroundRunning: suspend () -> Boolean,
     private val locationAllowed: () -> Boolean = { true },
     private val runTest: suspend (RmbtConfig) -> RmbtResult,

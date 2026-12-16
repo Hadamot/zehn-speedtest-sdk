@@ -31,6 +31,12 @@ internal data class ResultRequest(
     val tag: String? = null,
     /** The device's fixes during the test, oldest first; the server keeps the last as the test's place. */
     val geoLocations: List<GeoLocationBody>? = null,
+    // The device, as the NetCheck apps send it; the server's statistics show `model`. Omitted when null.
+    val model: String? = null,
+    val device: String? = null,
+    val product: String? = null,
+    @SerialName("os_version") val osVersion: String? = null,
+    @SerialName("api_level") val apiLevel: String? = null,
 )
 
 /** One of `geoLocations` of `/result`, with NetCheck's keys. */

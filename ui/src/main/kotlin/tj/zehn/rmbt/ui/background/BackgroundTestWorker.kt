@@ -23,7 +23,8 @@ import java.util.TimeZone
 /**
  * Checks the schedule every hour and runs a [BackgroundTest] when this device's moment in the current part of the
  * hours has come ([BackgroundSchedule]); run with [KEY_WAKE] by a wake-up push ([RmbtBackground.handleMessage]), it
- * tests the current part at once. Always succeeds, whatever the test's outcome: a failed test waits for the next
+ * tests the current part at once; run with [KEY_REQUESTED] by a test request, it tests at once apart from the schedule,
+ * leaving the current part as it was. Always succeeds, whatever the test's outcome: a failed test waits for the next
  * part instead of being retried, which would add tests.
  */
 internal class BackgroundTestWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -32,11 +33,22 @@ internal class BackgroundTestWorker(context: Context, params: WorkerParameters) 
         val app = applicationContext
         val log = BackgroundLog.of(app)
         val wake = inputData.getBoolean(KEY_WAKE, false)
-        val run = if (wake) "Wake-up run" else "Check"
+        val requested = inputData.getBoolean(KEY_REQUESTED, false)
+        val run = when {
+            requested -> "Requested run"
+            wake -> "Wake-up run"
+            else -> "Check"
+        }
         val settings = BackgroundSettings.of(app)
         val config = settings.config
         if (!settings.enabled || config == null) {
             log.info("$run: background tests are off")
+            return Result.success()
+        }
+        if (requested) {
+            log.info("$run: test apart from the schedule")
+            // Leaves the current part of the hours as it was: its scheduled test still comes.
+            test(app, config, log, markRun = {}, next = "the server may ask again")
             return Result.success()
         }
         val zone = TimeZone.getDefault()
@@ -66,12 +78,24 @@ internal class BackgroundTestWorker(context: Context, params: WorkerParameters) 
             is BackgroundSchedule.Decision.Due -> decision.slot
         }
         log.info("$run: test of ${BackgroundSchedule.describe(slot, zone)}")
+        test(app, config, log, markRun = { settings.doneUpTo = slot.key }, next = "next one in the next part")
+        return Result.success()
+    }
+
+    /** Runs a [BackgroundTest] and logs how it ended; [next] says what comes after a failed one. */
+    private suspend fun test(
+        app: Context,
+        config: RmbtBackgroundConfig,
+        log: BackgroundLog,
+        markRun: () -> Unit,
+        next: String,
+    ) {
         val language = language(app)
         val outcome = try {
             BackgroundTest(
                 store = HistoryStore.get(app),
-                markRun = { settings.doneUpTo = slot.key },
-                network = { NetworkMonitor(app).current() },
+                markRun = markRun,
+                network = { NetworkMonitor(app).currentWithDisplayInfo() },
                 foregroundRunning = {
                     withContext(Dispatchers.Main) { MeasurementSession.current.value?.isRunning == true }
                 },
@@ -105,10 +129,9 @@ internal class BackgroundTestWorker(context: Context, params: WorkerParameters) 
                         "server $serverName, operator ${provider ?: "unknown"}, test $testUuid"
                 )
             }
-            is BackgroundOutcome.Failed -> log.warn("Test failed, next one in the next part", outcome.error)
+            is BackgroundOutcome.Failed -> log.warn("Test failed, $next", outcome.error)
             is BackgroundOutcome.Skipped -> log.info("Test skipped: ${outcome.reason}")
         }
-        return Result.success()
     }
 
     /** Why WorkManager stopped this job, Android 12+; "unknown" before. */
@@ -139,6 +162,9 @@ internal class BackgroundTestWorker(context: Context, params: WorkerParameters) 
     companion object {
         /** Input of a run started by a wake-up push: test the current part of the hours at once. */
         const val KEY_WAKE = "wake"
+
+        /** Input of a run started by a test request: test at once, apart from the schedule. */
+        const val KEY_REQUESTED = "requested"
 
         /** The language the host shows the SDK's screens in ([tj.zehn.rmbt.ui.RmbtUiConfig.wrapContext]). */
         private fun language(context: Context): String =

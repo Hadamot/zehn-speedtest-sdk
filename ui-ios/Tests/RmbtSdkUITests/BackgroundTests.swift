@@ -391,3 +391,49 @@ private extension SpeedTestResult {
         downloadMbps: 45.2, uploadMbps: 12.1, pingMs: 18, serverName: "Dushanbe", provider: "Tcell"
     )
 }
+
+struct RequestedTestsTests {
+
+    private let now = Date(timeIntervalSince1970: 1_765_000_000)
+
+    @Test func theFirstRequestTests() {
+        #expect(RequestedTests.check(now: now, id: "a", last: nil, lastId: nil) == .accepted)
+        #expect(RequestedTests.check(now: now, id: nil, last: nil, lastId: nil) == .accepted)
+    }
+
+    @Test func aRequestDeliveredTwiceTestsOnceWheneverTheCopyComes() {
+        #expect(RequestedTests.check(now: now, id: "a", last: now.addingTimeInterval(-7200), lastId: "a") == .duplicate)
+    }
+
+    @Test func requestsTestAtMostOnceEvery15Minutes() {
+        let last = now.addingTimeInterval(-14 * 60)
+
+        #expect(RequestedTests.check(now: now, id: "b", last: last, lastId: "a") == .tooSoon(last: last))
+        #expect(RequestedTests.check(now: now, id: nil, last: last, lastId: nil) == .tooSoon(last: last))
+        #expect(RequestedTests.check(now: now, id: "b", last: now.addingTimeInterval(-15 * 60), lastId: "a") == .accepted)
+    }
+
+    @Test func aClockSetBackHoldsNoRequestBack() {
+        #expect(RequestedTests.check(now: now, id: "b", last: now.addingTimeInterval(3600), lastId: "a") == .accepted)
+    }
+
+    @Test func aBlankIdIsNoIdALongOneIsCut() {
+        #expect(RequestedTests.id(of: nil) == nil)
+        #expect(RequestedTests.id(of: "  ") == nil)
+        #expect(RequestedTests.id(of: 42) == nil)
+        #expect(RequestedTests.id(of: " x1 ") == "x1")
+        #expect(RequestedTests.id(of: String(repeating: "y", count: 100))?.count == 64)
+    }
+
+    @Test func settingsKeepTheLastRequest() throws {
+        let defaults = try #require(UserDefaults(suiteName: "RequestedTestsTests"))
+        defaults.removePersistentDomain(forName: "RequestedTestsTests")
+        let settings = BackgroundSettings(defaults: defaults)
+
+        #expect(settings.lastRequest == nil)
+        settings.recordRequest(at: now, id: "a")
+
+        #expect(settings.lastRequest == now)
+        #expect(settings.lastRequestId == "a")
+    }
+}

@@ -32,14 +32,25 @@ struct HistoryScreen: View {
         .toolbarColorScheme(.light, for: .navigationBar)
         .tint(AndroidColor.textGray)
         .toolbar {
-            // `labelTitle`: on the left, after the back button when the history is pushed.
-            ToolbarItem(placement: .navigationBarLeading) {
-                Text(L10n.tr("history.title"))
-                    .font(RmbtFont.roboto(20, .medium, relativeTo: .title3))
-                    .foregroundColor(AndroidColor.textDarkGray)
-                    .accessibilityAddTraits(.isHeader)
+            // `labelTitle`: on the left, after the back button when the history is pushed. iOS 26 puts a
+            // leading item in a glass button as wide as the back button, which cut the title to "И…": the
+            // title goes without that background, at its full width.
+            if #available(iOS 26.0, *) {
+                ToolbarItem(placement: .navigationBarLeading) { title }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .navigationBarLeading) { title }
             }
         }
+    }
+
+    private var title: some View {
+        Text(L10n.tr("history.title"))
+            .font(RmbtFont.roboto(20, .medium, relativeTo: .title3))
+            .foregroundColor(AndroidColor.textDarkGray)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

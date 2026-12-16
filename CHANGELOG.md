@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.3.4 (2026-12-16)
+
+### Android UI (`rmbt-sdk-ui`) and iOS UI (`RmbtSdkUI`)
+
+- **A test the server asks for:** a push `{"rmbt": "test", "rmbt_id": "<id>"}` (Android: FCM data message to
+  `RmbtBackground.handleMessage`; iOS: silent push to `RmbtBackground.handleNotification`) runs a background test now
+  on every device that can (tests on, background location allowed, a network), in any hour and apart from the
+  schedule, which goes on as before. The same `rmbt_id` twice runs one test, and requests test at most once every 15
+  minutes. New constants `MESSAGE_TEST` / `MESSAGE_ID_KEY` (Swift `messageTest` / `messageIdKey`). Hosts that already
+  pass the wake-up push on need no change.
+
+### Core (`rmbt-sdk`, Swift `RmbtSdk`)
+
+- **The device goes with the result:** `/result` now carries `model`, `device`, `product`, `os_version` and
+  `api_level`, as the NetCheck apps send them (Android `Build.MODEL` "SM-S916B", iOS "iPhone18,2"), so the server's
+  statistics show the device; before, SDK tests had none. New optional `ClientInfo` fields, filled by
+  `Platform.clientInfo` on Android and iOS. Swift: `ClientInfo(…)` takes them too (`nil` sends none).
+
+### Android UI (`rmbt-sdk-ui`)
+
+- **The mobile generation without `READ_PHONE_STATE`:** 2G/3G/4G/5G (and 5G NSA) is read from the display info on
+  Android 12+ and from the serving cells on Android 10–11, so the test is sent with its network type (13 LTE, 41 5G
+  NSA, …) instead of "any mobile network" (105) in apps without the permission; the screens and the history show it
+  too. Background tests listen for the display info for up to a second first. The values are the data SIM's.
+- **Fix: the test stopped after about 10 seconds on Xiaomi phones.** HyperOS stops the test's job early and says the
+  user stopped it, and the SDK then cancelled the test and closed its screen. A job stopped while the test screen is
+  open now leaves the test running; only a stop from Task Manager with the screen closed still cancels it. Logcat
+  (tag `RmbtSdk`) says why the job stopped.
+
+### iOS UI (`RmbtSdkUI`)
+
+- **Fix: the test's numbers showed doubled.** The percent and the live speed faded from the old value into the
+  new one on every update, so two numbers overlapped most of the time ("1909" for 100 %). They now change at once;
+  only the gauges' arcs still move smoothly.
+- **Fix: the history's title cut to "И…" on iOS 26.** The title next to the back button sat in a glass button as
+  wide as that button; it now shows in full, without the glass.
+
 ## 0.3.3 (2026-12-08)
 
 ### Android UI (`rmbt-sdk-ui`)

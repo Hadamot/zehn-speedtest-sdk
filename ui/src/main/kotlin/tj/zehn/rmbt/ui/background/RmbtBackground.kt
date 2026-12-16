@@ -71,6 +71,9 @@ data class RmbtBackgroundConfig(
  * Android delays background work of an app that has not been used for a while, up to once a day. A
  * high-priority Firebase Cloud Messaging data message `{"rmbt": "wake"}` wakes the app; the host passes it on
  * from its `FirebaseMessagingService`, see [handleMessage].
+ *
+ * The server can also ask for a test now, apart from the schedule: a data message `{"rmbt": "test", "rmbt_id": "…"}`
+ * tests at once on every device that can (tests on, location allowed in the background), see [handleMessage].
  */
 object RmbtBackground {
 
@@ -79,6 +82,15 @@ object RmbtBackground {
 
     /** The value of [MESSAGE_KEY] in a wake-up message. */
     const val MESSAGE_WAKE = "wake"
+
+    /** The value of [MESSAGE_KEY] in a test request: a test now, apart from the schedule. */
+    const val MESSAGE_TEST = "test"
+
+    /**
+     * The key of a test request's id, optional: a request delivered twice tests once. Any short string, e.g. a UUID
+     * per request.
+     */
+    const val MESSAGE_ID_KEY = "rmbt_id"
 
     /**
      * Turns the background tests on with [config], or applies a new [config]. Safe to call on every app start: the
@@ -107,6 +119,7 @@ object RmbtBackground {
         val work = WorkManager.getInstance(context)
         work.cancelUniqueWork(PERIODIC_WORK)
         work.cancelUniqueWork(WAKE_WORK)
+        work.cancelUniqueWork(REQUEST_WORK)
         BackgroundRuns.cancel()
     }
 
@@ -132,15 +145,28 @@ object RmbtBackground {
      * expedited job (send the message with high priority: Android lets an app woken by one start it). Outside the
      * hours, or when the part already had its test, it runs none. It also restores the periodic job if the system
      * dropped it. The message shows nothing to the user.
+     *
+     * A test request ([MESSAGE_TEST]) runs a test now, as an expedited job, in any hour and whether the current part
+     * of the hours had its test or not; the schedule goes on as before. It needs what any background test needs (tests
+     * on, location allowed in the background, a network). A request with the [MESSAGE_ID_KEY] of the last one is a
+     * duplicate and runs none, and requests run at most one test every 15 minutes.
      */
     fun handleMessage(context: Context, data: Map<String, String>): Boolean {
-        if (data[MESSAGE_KEY] != MESSAGE_WAKE) return false
+        when (data[MESSAGE_KEY]) {
+            MESSAGE_WAKE -> wake(context)
+            MESSAGE_TEST -> requestTest(context, RequestedTests.idOf(data[MESSAGE_ID_KEY]))
+            else -> return false
+        }
+        return true
+    }
+
+    private fun wake(context: Context) {
         val log = BackgroundLog.of(context)
         val settings = BackgroundSettings.of(context)
         val config = settings.config
         if (!settings.enabled || config == null) {
             log.info("Wake-up push: background tests are off")
-            return true
+            return
         }
         scheduleChecks(context)
         val zone = TimeZone.getDefault()
@@ -167,7 +193,35 @@ object RmbtBackground {
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(WAKE_WORK, ExistingWorkPolicy.KEEP, request)
         }
-        return true
+    }
+
+    private fun requestTest(context: Context, id: String?) {
+        val log = BackgroundLog.of(context)
+        val settings = BackgroundSettings.of(context)
+        val name = "Test request" + id?.let { " $it" }.orEmpty()
+        if (!settings.enabled || settings.config == null) {
+            log.info("$name: background tests are off")
+            return
+        }
+        scheduleChecks(context)
+        val now = System.currentTimeMillis()
+        when (val decision = RequestedTests.check(now, id, settings.lastRequestMillis, settings.lastRequestId)) {
+            RequestedTests.Decision.Duplicate -> log.info("$name: already received, no test")
+            is RequestedTests.Decision.TooSoon -> log.info(
+                "$name: the last one was at ${BackgroundSchedule.clock(decision.lastMillis, TimeZone.getDefault())}, " +
+                    "less than ${RequestedTests.MIN_INTERVAL_MS / 60_000} minutes ago, no test"
+            )
+            RequestedTests.Decision.Accepted -> {
+                settings.recordRequest(now, id)
+                log.info("$name: test queued")
+                val request = OneTimeWorkRequestBuilder<BackgroundTestWorker>()
+                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    .setConstraints(connected)
+                    .setInputData(workDataOf(BackgroundTestWorker.KEY_REQUESTED to true))
+                    .build()
+                WorkManager.getInstance(context).enqueueUniqueWork(REQUEST_WORK, ExistingWorkPolicy.KEEP, request)
+            }
+        }
     }
 
     private fun scheduleChecks(context: Context) {
@@ -186,4 +240,5 @@ object RmbtBackground {
 
     private const val PERIODIC_WORK = "tj.zehn.rmbt.background"
     private const val WAKE_WORK = "tj.zehn.rmbt.background.wake"
+    private const val REQUEST_WORK = "tj.zehn.rmbt.background.request"
 }
