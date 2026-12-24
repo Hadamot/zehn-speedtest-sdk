@@ -15,6 +15,8 @@ data class RmbtConfig(
     val measurementHost: String? = null,
     /** The device's location, sent with the test ([RmbtLocation]); null sends none. Since 0.3.0. */
     val location: RmbtLocationSource? = null,
+    /** The mobile cells, sent with a mobile test ([RmbtRadio]); null sends none. Since 0.4.0. */
+    val radio: RmbtRadioSource? = null,
 ) {
     constructor() : this(DEFAULT_CONTROL_URL, apiKey = null)
 
@@ -24,7 +26,8 @@ data class RmbtConfig(
     override fun toString(): String =
         "RmbtConfig(controlUrl=$controlUrl, apiKey=${if (apiKey == null) "null" else "***"}, clientUuid=$clientUuid, " +
             "transport=$transport, threads=$threads, durationSec=$durationSec, tag=$tag, networkType=$networkType, " +
-            "clientInfo=$clientInfo, measurementHost=$measurementHost, location=${if (location == null) "null" else "set"})"
+            "clientInfo=$clientInfo, measurementHost=$measurementHost, location=${if (location == null) "null" else "set"}, " +
+            "radio=${if (radio == null) "null" else "set"})"
 
     companion object {
         const val DEFAULT_CONTROL_URL = "https://speedtest.tojiktelecom.tj/RMBTControlServer"

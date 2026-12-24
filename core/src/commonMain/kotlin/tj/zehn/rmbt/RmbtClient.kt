@@ -5,6 +5,10 @@ import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -16,6 +20,7 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import tj.zehn.rmbt.control.ControlClient
+import tj.zehn.rmbt.control.RadioSample
 import tj.zehn.rmbt.control.ResultMapper
 import tj.zehn.rmbt.measure.Clock
 import tj.zehn.rmbt.measure.MonotonicClock
@@ -109,6 +114,8 @@ class RmbtClient internal constructor(
         val clientUuid = config.clientUuid ?: control.register(null)
         val requested = nowMillis()
         val startFix = locate()
+        val radio = mutableListOf<RadioSample>()
+        sampleRadio(radio)
         val ticket = control.requestTest(
             clientUuid, config.threads, config.tag, requested, ResultMapper.testRequestLocation(startFix),
         ).parsed()
@@ -116,11 +123,27 @@ class RmbtClient internal constructor(
             onEvent(RmbtEvent.Server(ticket.serverName, ticket.provider))
         }
         if (ticket.waitSec > 0) delay(ticket.waitSec * 1_000L)
-        val measurement = MeasurementRunner(connector, clock, onEvent).run(TestPlan.params(config, ticket))
+        val measurement = coroutineScope {
+            // The cells over the test, every second; stopped (and done writing) before the last sample.
+            val sampler = config.radio?.let {
+                launch {
+                    while (isActive && radio.size < RADIO_MAX_SAMPLES) {
+                        delay(RADIO_SAMPLE_MS)
+                        sampleRadio(radio)
+                    }
+                }
+            }
+            try {
+                MeasurementRunner(connector, clock, onEvent).run(TestPlan.params(config, ticket))
+            } finally {
+                sampler?.cancelAndJoin()
+            }
+        }
+        sampleRadio(radio)
         onEvent(RmbtEvent.Phase(TestPhase.SUBMIT))
         val result = ResultMapper.map(
             measurement, ticket, clientUuid, config.clientInfo, config.networkType, nowMillis(), config.tag,
-            locations = listOfNotNull(startFix, locate()), requestedMillis = requested,
+            locations = listOfNotNull(startFix, locate()), requestedMillis = requested, radio = radio,
         )
         control.submitResult(result)
         return RmbtResult(
@@ -137,6 +160,14 @@ class RmbtClient internal constructor(
 
     /** The host's latest fix; a failing source sends none rather than failing the test. */
     private fun locate(): RmbtLocation? = config.location?.let { source -> runCatching { source.current() }.getOrNull() }
+
+    /** The host's cells now, added to [samples]; a failing source adds none rather than failing the test. */
+    private fun sampleRadio(samples: MutableList<RadioSample>) {
+        val source = config.radio ?: return
+        runCatching { source.current() }.getOrNull()?.takeIf { it.cells.isNotEmpty() }?.let {
+            samples += RadioSample(nowMillis(), it)
+        }
+    }
 
     @OptIn(ExperimentalTime::class)
     private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -156,6 +187,10 @@ internal fun defaultHttpClient(): HttpClient = HttpClient {
         }
     }
 }
+
+/** How often the cells are read while a test runs, and at most how many times. */
+internal const val RADIO_SAMPLE_MS = 1_000L
+internal const val RADIO_MAX_SAMPLES = 300
 
 /** 32 KiB frames ([TestPlan]'s WebSocket chunk cap): at most 1 MiB queued per direction and connection. */
 internal const val WEBSOCKET_QUEUE_FRAMES = 32

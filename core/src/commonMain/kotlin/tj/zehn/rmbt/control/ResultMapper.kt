@@ -18,8 +18,10 @@ internal object ResultMapper {
         tag: String? = null,
         locations: List<RmbtLocation> = emptyList(),
         requestedMillis: Long = timeMillis,
+        radio: List<RadioSample> = emptyList(),
     ): ResultRequest {
         val firstPing = measurement.pings.minOfOrNull { it.startNanos } ?: 0
+        val operators = RadioMapper.operators(radio, networkType)
         return ResultRequest(
             platform = info.platform,
             clientUuid = clientUuid,
@@ -49,6 +51,11 @@ internal object ResultMapper {
             product = info.product?.takeIf(String::isNotBlank),
             osVersion = info.osVersion?.takeIf(String::isNotBlank),
             apiLevel = info.apiLevel?.takeIf(String::isNotBlank),
+            radioInfo = RadioMapper.radioInfo(radio, networkType, requestedMillis),
+            networkOperator = operators?.networkOperator,
+            networkOperatorName = operators?.networkOperatorName,
+            simOperator = operators?.simOperator,
+            simOperatorName = operators?.simOperatorName,
         )
     }
 

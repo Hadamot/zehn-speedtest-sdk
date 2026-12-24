@@ -34,6 +34,8 @@ class RmbtClientTest {
         resultBody: String = """{"error":[]}""",
         connector: Connector = Connector { FakeRmbtServer(httpUpgrade = true) },
         location: RmbtLocationSource? = null,
+        radio: RmbtRadioSource? = null,
+        networkType: Int = Platform.defaultNetworkType,
     ): RmbtClient {
         val engine = MockEngine { request ->
             val path = request.url.encodedPath.substringAfterLast('/')
@@ -47,7 +49,10 @@ class RmbtClientTest {
             respond(body, headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
         }
         return RmbtClient(
-            config = RmbtConfig(controlUrl = "http://control/RMBTControlServer", transport = Transport.TCP, location = location),
+            config = RmbtConfig(
+                controlUrl = "http://control/RMBTControlServer", transport = Transport.TCP, networkType = networkType,
+                location = location, radio = radio,
+            ),
             httpClient = HttpClient(engine),
             connector = connector,
             clock = StepClock(500_000_000),
@@ -92,6 +97,32 @@ class RmbtClientTest {
 
         assertEquals("c-1", result.clientUuid)
         assertTrue("geoLocations" !in bodies.getValue("result"))
+    }
+
+    @Test
+    fun sendsTheServingCellWithAMobileResult() = runTest {
+        val serving = RmbtCell(
+            RmbtCellTechnology.LTE, registered = true, mcc = 436, mnc = 5, areaCode = 101, cellId = 26_000_001,
+            pci = 7, channel = 1_300, signal = RmbtCellSignal(rsrp = -95, rsrq = -11),
+        )
+
+        client(radio = { RmbtRadio(listOf(serving), networkOperator = "43605") }, networkType = 13).run()
+
+        val result = bodies.getValue("result")
+        assertTrue(""""radioInfo":{"cells":[{"uuid":""" in result, result)
+        assertTrue(""""technology":"4G","registered":true,"active":true,""" in result, result)
+        assertTrue(""""area_code":101,"location_id":26000001,"primary_scrambling_code":7,"channel_number":1300""" in result, result)
+        assertTrue(""""network_type_id":13,""" in result, result)
+        assertTrue(""""lte_rsrp":-95,"lte_rsrq":-11""" in result, result)
+        assertTrue(""""telephony_network_operator":"436-05"""" in result, result)
+    }
+
+    @Test
+    fun aFailingRadioSourceSendsNoCellsAndTheTestGoesOn() = runTest {
+        val result = client(radio = { error("no permission") }, networkType = 13).run()
+
+        assertEquals("c-1", result.clientUuid)
+        assertTrue("radioInfo" !in bodies.getValue("result"))
     }
 
     @Test

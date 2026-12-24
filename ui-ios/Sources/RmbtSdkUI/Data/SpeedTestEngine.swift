@@ -114,7 +114,9 @@ struct KmpSpeedTestEngine: SpeedTestEngine {
             networkType: settings.networkType,
             clientInfo: clientInfo,
             measurementHost: nil,
-            location: settings.location.map(CoreLocationSource.init)
+            location: settings.location.map(CoreLocationSource.init),
+            // iOS tells apps no cells.
+            radio: nil
         ))
     }
 
