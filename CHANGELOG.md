@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 (2026-12-24)
+
+### Core (`rmbt-sdk`, Swift `RmbtSdk`)
+
+- **Cell towers go with the result:** `/result` now carries `radioInfo` (cells and signals, as open-rmbt-control
+  reads them) and `telephony_network_operator` / `_name`, `telephony_network_sim_operator` / `_name` ("436-05"), so
+  the server fills `radio_cell` / `radio_signal` and the test's cell, area code, band and signal; before, SDK tests
+  had none. New `RmbtConfig.radio: RmbtRadioSource?` (`RmbtRadio`, `RmbtCell`, `RmbtCellSignal`,
+  `RmbtCellTechnology`), read when the test is requested, every second while it runs and before the result is
+  sent; a failing source sends no cells. Sent only with a mobile network type, whose signals keep the test's type
+  (HSPA+, 5G NSA). Swift: `RmbtConfig(…)` with every argument now takes `radio:` too (pass `nil`).
+
+### Android UI (`rmbt-sdk-ui`)
+
+- **The cells of the data SIM** (`getAllCellInfo`, refreshed with `requestCellInfoUpdate` on Android 10+) are sent
+  with every mobile test of the screens and in the background, with `ACCESS_FINE_LOCATION` (and
+  `ACCESS_BACKGROUND_LOCATION` in the background), as the location is (`RmbtUiConfig.sendLocation`). The background
+  log says how many cells a test sent, or why none.
+
 ## 0.3.4 (2026-12-16)
 
 ### Android UI (`rmbt-sdk-ui`) and iOS UI (`RmbtSdkUI`)

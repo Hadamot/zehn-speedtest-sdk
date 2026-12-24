@@ -13,7 +13,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import tj.zehn.rmbt.RmbtConfig
+import tj.zehn.rmbt.RmbtCell
+import tj.zehn.rmbt.RmbtCellTechnology
 import tj.zehn.rmbt.RmbtLocation
+import tj.zehn.rmbt.RmbtRadio
+import tj.zehn.rmbt.RmbtRadioSource
 import tj.zehn.rmbt.RmbtResult
 import tj.zehn.rmbt.control.ClientInfo
 import tj.zehn.rmbt.ui.RmbtUi
@@ -38,6 +42,7 @@ class BackgroundTestTest {
     private var runTest: suspend (RmbtConfig) -> RmbtResult = { RESULT }
     private var locate: suspend () -> RmbtLocation? = { null }
     private var lookups = 0
+    private var radio: RmbtRadioSource? = null
 
     @Before
     fun setUp() {
@@ -89,6 +94,51 @@ class BackgroundTestTest {
         assertEquals(FIX, sent)
         assertEquals(GeoPoint(38.5598, 68.787, 20f), store.records.single().location)
         assertEquals("Location sent with the test", logged.last())
+    }
+
+    @Test
+    fun `sends the cells of a mobile test and logs how many, not which`() = runTest {
+        val cells = RmbtRadio(
+            listOf(
+                RmbtCell(RmbtCellTechnology.LTE, registered = true, areaCode = 101, cellId = 26_000_001),
+                RmbtCell(RmbtCellTechnology.LTE, registered = false, pci = 210),
+            )
+        )
+        radio = RmbtRadioSource { cells }
+        var sent: RmbtRadio? = null
+        runTest = { config ->
+            sent = config.radio?.current()
+            RESULT
+        }
+
+        newTest().run(RmbtBackgroundConfig())
+
+        assertEquals(cells, sent)
+        assertEquals("Cells sent with the test: 1 serving, 1 neighbouring", logged.last())
+        assertTrue(logged.none { "26000001" in it })
+    }
+
+    @Test
+    fun `says why a mobile test went without cells`() = runTest {
+        radio = RmbtRadioSource { null }
+
+        newTest().run(RmbtBackgroundConfig())
+
+        assertTrue(logged.last(), logged.last().startsWith("No cells to send"))
+    }
+
+    @Test
+    fun `no cells with a Wi-Fi test or when the host sends no location`() = runTest {
+        radio = RmbtRadioSource { error("not asked") }
+        network = NetworkState(connected = true, kind = NetworkKind.WIFI, name = null, signalLevel = 3)
+        newTest().run(RmbtBackgroundConfig())
+
+        network = mobile
+        RmbtUi.configure(RmbtUiConfig(sendLocation = false))
+        newTest().run(RmbtBackgroundConfig())
+
+        assertNull(startedWith[0].radio)
+        assertNull(startedWith[1].radio)
     }
 
     @Test
@@ -265,6 +315,7 @@ class BackgroundTestTest {
             lookups++
             locate()
         },
+        radio = radio,
         clientInfo = { ClientInfo(platform = "Android", type = "MOBILE", language = "tg", timezone = "Asia/Dushanbe") },
         now = { NOW },
         log = { logged += it },
