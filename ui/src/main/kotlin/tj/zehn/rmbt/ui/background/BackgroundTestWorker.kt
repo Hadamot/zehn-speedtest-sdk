@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import tj.zehn.rmbt.Platform
 import tj.zehn.rmbt.RmbtClient
 import tj.zehn.rmbt.ui.RmbtUi
+import tj.zehn.rmbt.ui.data.CellInfoSource
 import tj.zehn.rmbt.ui.data.FusedLocationSource
 import tj.zehn.rmbt.ui.data.HistoryStore
 import tj.zehn.rmbt.ui.data.NetworkMonitor
@@ -114,6 +115,7 @@ internal class BackgroundTestWorker(context: Context, params: WorkerParameters) 
                     val source = FusedLocationSource(app)
                     if (source.allowedInBackground()) source.current() else null
                 },
+                radio = CellInfoSource(app),
                 log = log::info,
             ).run(config)
         } catch (stopped: CancellationException) {

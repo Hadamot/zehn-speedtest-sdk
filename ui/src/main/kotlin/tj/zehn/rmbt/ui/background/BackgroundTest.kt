@@ -10,6 +10,8 @@ import kotlinx.coroutines.isActive
 import tj.zehn.rmbt.Platform
 import tj.zehn.rmbt.RmbtConfig
 import tj.zehn.rmbt.RmbtLocation
+import tj.zehn.rmbt.RmbtRadio
+import tj.zehn.rmbt.RmbtRadioSource
 import tj.zehn.rmbt.RmbtResult
 import tj.zehn.rmbt.control.ClientInfo
 import tj.zehn.rmbt.ui.RmbtUi
@@ -18,6 +20,7 @@ import tj.zehn.rmbt.ui.data.NetworkState
 import tj.zehn.rmbt.ui.data.TestLocation
 import tj.zehn.rmbt.ui.data.TestRecordSink
 import tj.zehn.rmbt.ui.model.GeoPoint
+import tj.zehn.rmbt.ui.model.NetworkKind
 import tj.zehn.rmbt.ui.model.TestRecord
 import java.util.concurrent.atomic.AtomicReference
 
@@ -44,6 +47,7 @@ internal sealed interface BackgroundOutcome {
  * @param locate the device location or null, looked up next to the test; null without the background location
  *   permission. Sent with the test ([tj.zehn.rmbt.ui.RmbtUiConfig.sendLocation]), kept with
  *   [RmbtBackgroundConfig.keepInHistory].
+ * @param radio the mobile cells, read by the core while the test runs; sent as the location is.
  * @param log the steps, for [BackgroundLog]; the outcome is the caller's to log.
  */
 internal class BackgroundTest(
@@ -54,6 +58,7 @@ internal class BackgroundTest(
     private val locationAllowed: () -> Boolean = { true },
     private val runTest: suspend (RmbtConfig) -> RmbtResult,
     private val locate: suspend () -> RmbtLocation? = { null },
+    private val radio: RmbtRadioSource? = null,
     private val clientInfo: () -> ClientInfo = { Platform.clientInfo },
     private val now: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
@@ -86,6 +91,11 @@ internal class BackgroundTest(
         started: Long,
         location: TestLocation,
     ): BackgroundOutcome {
+        // What the core read last, for the log: whether the test went with cells.
+        val cells = AtomicReference<RmbtRadio?>(null)
+        val radio = radio?.takeIf { ui.sendLocation && network.kind == NetworkKind.CELLULAR }?.let { source ->
+            RmbtRadioSource { source.current()?.also(cells::set) }
+        }
         val settings = RmbtConfig(
             controlUrl = ui.controlUrl,
             apiKey = ui.apiKey,
@@ -94,6 +104,7 @@ internal class BackgroundTest(
             networkType = network.rmbtNetworkType,
             clientInfo = clientInfo(),
             location = location.source.takeIf { ui.sendLocation },
+            radio = radio,
         )
         log(
             "Test starts: ${network.kind ?: "unknown network"}${network.technology?.let { " $it" }.orEmpty()}, " +
@@ -113,6 +124,15 @@ internal class BackgroundTest(
         store.saveClientUuid(result.clientUuid)
         if (ui.sendLocation) {
             log(if (location.source.current() != null) "Location sent with the test" else "No location to send")
+        }
+        if (radio != null) {
+            // Counts only: the cell's identity is a location too, kept out of the log.
+            log(
+                cells.get()?.cells?.let { all ->
+                    val serving = all.count { it.registered }
+                    "Cells sent with the test: $serving serving, ${all.size - serving} neighbouring"
+                } ?: "No cells to send: no ACCESS_FINE_LOCATION (and ACCESS_BACKGROUND_LOCATION) or the location is off"
+            )
         }
         if (config.keepInHistory) {
             val point = location.await(LOCATION_WAIT_MS)?.let(GeoPoint::of)

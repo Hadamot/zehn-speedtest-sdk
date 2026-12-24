@@ -18,10 +18,12 @@ import tj.zehn.rmbt.RmbtClient
 import tj.zehn.rmbt.RmbtConfig
 import tj.zehn.rmbt.RmbtEvent
 import tj.zehn.rmbt.RmbtLocation
+import tj.zehn.rmbt.RmbtRadioSource
 import tj.zehn.rmbt.RmbtResult
 import tj.zehn.rmbt.TestPhase
 import tj.zehn.rmbt.control.ClientInfo
 import tj.zehn.rmbt.ui.RmbtUi
+import tj.zehn.rmbt.ui.data.CellInfoSource
 import tj.zehn.rmbt.ui.data.FusedLocationSource
 import tj.zehn.rmbt.ui.data.HistoryStore
 import tj.zehn.rmbt.ui.data.NetworkMonitor
@@ -75,6 +77,8 @@ internal sealed interface MeasurementOutcome {
  * @param startTest starts the test with the given settings, [RmbtClient.start] by default.
  * @param locate the device location, or null when it is not available; asked once, while the test runs. Sent
  *   with the test ([tj.zehn.rmbt.ui.RmbtUiConfig.sendLocation]) and kept in the history.
+ * @param radio the mobile cells, read by the core while the test runs; sent with it as the location is
+ *   ([tj.zehn.rmbt.ui.RmbtUiConfig.sendLocation]).
  * @param clientInfo what the test tells the Control Server about the app, read when the test starts: the
  *   language the screens are in now, so the server's texts follow a language picked while the app runs.
  * @param elapsedRealtime monotonic clock for the progress by time, in ms.
@@ -86,6 +90,7 @@ internal class MeasurementController internal constructor(
     private val startNetwork: NetworkState,
     private val startTest: (RmbtConfig) -> Flow<RmbtEvent>,
     private val locate: suspend () -> RmbtLocation? = { null },
+    private val radio: RmbtRadioSource? = null,
     private val clientInfo: () -> ClientInfo = { Platform.clientInfo },
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val now: () -> Long = System::currentTimeMillis,
@@ -130,6 +135,7 @@ internal class MeasurementController internal constructor(
             networkType = startNetwork.rmbtNetworkType,
             clientInfo = clientInfo(),
             location = location.source.takeIf { ui.sendLocation },
+            radio = radio?.takeIf { ui.sendLocation },
         )
         enter(MeasurementState.INIT)
         startTest(config).collect { event ->
@@ -252,6 +258,7 @@ internal class MeasurementController internal constructor(
                     client.start().onCompletion { client.close() }
                 },
                 locate = FusedLocationSource(app)::current,
+                radio = CellInfoSource(app),
                 clientInfo = { Platform.clientInfo.copy(language = language) },
             )
         }
