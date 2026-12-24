@@ -296,6 +296,16 @@ location permission the user granted; the location is looked up next to the test
 `RmbtUiConfig(sendLocation = false)` sends none (the history on the device still keeps the point). Say so in the
 app's privacy policy.
 
+**Cell towers on the server** (since 0.4.0). With a mobile test the SDK also sends the cells of the data SIM, as
+the NetCheck app does (`radioInfo` of `/result`): each cell's technology, MCC/MNC, LAC/TAC, cell id, PCI/PSC and
+channel (ARFCN/EARFCN/NR-ARFCN), and the serving cell's signal (RSRP/RSRQ/SINR, RSSI) every second while the test
+runs, plus the network and SIM operators (`telephony_network_operator`, "436-05"). The server stores them in
+`radio_cell` and `radio_signal` and keeps the serving cell, its band and the weakest signal with the test. Android
+gives the cells only with `ACCESS_FINE_LOCATION` and the location turned on, and to a background test only with
+`ACCESS_BACKGROUND_LOCATION` too; without them the test is sent without cells. `sendLocation = false` sends no
+cells either. Background tests log "Cells sent with the test: N serving, M neighbouring" or why they sent none.
+iOS gives apps no cells. Core: `RmbtConfig(radio = …)` takes any `RmbtRadioSource`.
+
 The history is stored on the device (SharedPreferences of the host app). All resources are prefixed
 `rmbt_`, so they never replace the host app's resources. Apps on Kotlin 2.2 or newer can use the SDK
 (it is built with Kotlin 2.3). Status, limitations and next steps: [docs/UI_SDK_TZ.md](docs/UI_SDK_TZ.md).
