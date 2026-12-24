@@ -642,8 +642,10 @@ Versions are immutable: publish a new version for every change.
 
 ## 9. Limitations
 
-- Not implemented: QoS tests (DNS, ports, traceroute, VoIP), signal collection, location tracking during the test
+- Not implemented: QoS tests (DNS, ports, traceroute, VoIP), location tracking during the test
   (one fix per test, as the host's `RmbtLocationSource` gives it), automatic network type detection.
+- Cells and signals are sent only with a mobile test, and only on Android (iOS gives apps no cells) or from the
+  host's own `RmbtRadioSource`; there is no coverage measurement outside a test.
 - TLS to measurement servers accepts any certificate on JVM/Android (self-signed
   servers); iOS tests over a secure WebSocket with system trust.
 - WebSocket chunks are capped at 32 KiB for `rmbtd` compatibility.
